@@ -1,9 +1,8 @@
-# Representable PA +
+# Representable
 
 Representable is creating maps of communities to fight for equal and impartial representation. The core web app is written in Django with Javascript/HTML/CSS frontend and Postgres/PostGIS backend.
 
 - There is a mapping & visualization app that allows orgs and users to draw their communities of interests. This is written in React & built using `createreactapp` and `Material UI`.
-- In development is a dashboard component that allows orgs to define their turfs to do census outreach. This is build in Vue, Flask, and Airflow.  
 
 [![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg)](https://github.com/prettier/prettier) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -29,21 +28,6 @@ python manage.py test
 
 # run the django server
 python manage.py runserver 0:8000 --settings=representable.settings.dev
-```
-
-In another terminal run 
-
-```bash
-docker compose exec app-plus /bin/bash
-uv run python app.py
-```
-
-If you need a live vue instance
-
-```bash
-docker compose exec app-plus /bin/bash
-cd vue-project
-bun run dev --port 8888 --host 0.0.0.0
 ```
 
 ###### Tips

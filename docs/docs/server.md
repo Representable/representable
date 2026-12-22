@@ -9,14 +9,18 @@ title: Running the Server
 If you haven't created your virtual environment, please return to the [previous docs page](/docs/doc1).
 :::
 
-From the terminal, you should see the name of your virtual environment at the beginning of each line. For example, if you made your virtual environment under the name venv it should appear as `(venv) <computer-name>:representable <user-name>$`.
+Activate the virtual environment that `uv sync` created:
+
+```
+. .venv/bin/activate
+```
 
 ### 2. Check that you've installed requirements
 
-You can skip this if you just installed the requirements, but always remember to re-install requirements each time new dependencies are added!
+Run this again whenever dependencies change:
 
 ```
-pip install -r requirements.txt
+uv sync
 ```
 
 ### 3. Run migrations

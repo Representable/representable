@@ -110,3 +110,48 @@ class ReportNoUserTest(TestCase):
         self.assertTrue(rep)
         self.assertEqual(Report.objects.count(), 1)
         self.assertTrue(rep.community.admin_approved)
+
+
+class ReportForgedAdminTest(TestCase):
+    "Sending is_org_admin does not let a non admin unapprove a community"
+
+    fixtures = ["report_test.json"]
+
+    def setUp(self):
+        self.community = CommunityEntry.objects.get(
+            entry_ID="75c72870-f961-4240-9f44-a4afee93a658"
+        )
+
+    def report_as_admin(self):
+        drive = Drive.objects.get(id="33345339-1fd6-4778-828d-f965192fcb28")
+        data = {
+            "cid": self.community.id,
+            "org_slug": drive.organization.slug,
+            "drive_slug": drive.slug,
+            "email": "fakeemail@fake.com",
+            "is_org_admin": "True",
+        }
+        response = self.client.post("/report/", data)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Report.objects.count(), 1)
+        self.community.refresh_from_db()
+        self.assertTrue(self.community.admin_approved)
+
+    def test_not_logged_in(self):
+        self.report_as_admin()
+
+    def test_member(self):
+        self.client.force_login(
+            get_user_model().objects.get(username="test_member")
+        )
+        self.report_as_admin()
+
+    def test_admin_of_another_organization(self):
+        user = get_user_model().objects.create(username="other_admin")
+        org = Organization.objects.create(
+            name="Other Organization", states=["MI"]
+        )
+        Membership.objects.create(member=user, organization=org)
+        self.client.force_login(user)
+        self.report_as_admin()

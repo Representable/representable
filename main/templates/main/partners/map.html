@@ -251,7 +251,6 @@ integrity="sha384-MCw98/SFnGE8fJT3GXwEOngsV7Zt27NXFoaoApmYm81iuXoPkFOJwJ8ERdknLP
         {% endif %}
         <input type="text" class="hidden" name="org_slug" id="org_slug" value={{organization.slug}}/>
         <input type="text" class="hidden" name="drive_slug" id="drive_slug" value={{drive_slug}}/>
-        <input type="text" class="hidden" name="is_org_admin" id="is_org_admin" value={{is_org_admin}}/>
         <input type="text" class="hidden" name="cid" id="cid" value=""/>
         <label for="email" {% if email.exists %} class="hidden" {% endif %}>{% trans "Email address" %}</label>
         <input type="email" name="email" id="email" placeholder="Enter email" {% if email.exists %} class="hidden" value={{email.value}} {% endif %} required/>

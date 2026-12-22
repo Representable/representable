@@ -58,6 +58,7 @@ from ..models import (
     User,
 )
 from django.shortcuts import get_object_or_404
+from django.db.models import Q
 from django.views.generic.edit import FormView
 from django.urls import reverse, reverse_lazy
 
@@ -76,7 +77,6 @@ from state_abbrev import us_state_abbrev
 import hashlib
 from django.http import JsonResponse
 import shapely.wkt
-import reverse_geocoder as rg
 
 # ******************************************************************************#
 
@@ -88,6 +88,25 @@ class OrgAdminRequiredMixin(UserPassesTestMixin):
 
     def test_func(self):
         return self.request.user.is_org_admin(self.kwargs["pk"])
+
+
+class OrgDriveMixin:
+    """
+    Limits drive lookups to the organization in the URL, since
+    OrgAdminRequiredMixin only checks the user against that organization
+    """
+
+    def get_queryset(self):
+        return Drive.objects.filter(organization_id=self.kwargs["pk"])
+
+
+def entries_managed_by(user):
+    """
+    Entries the user wrote, or that belong to an organization they administer
+    """
+    return CommunityEntry.objects.filter(
+        Q(user=user) | Q(organization__in=user.get_organizations())
+    )
 
 
 # ******************************************************************************#
@@ -125,10 +144,16 @@ class ViewEntry(LoginRequiredMixin, DetailView):
     model = CommunityEntry
     template_name = "main/dashboard/entries/index.html"
 
+    def get_queryset(self):
+        return entries_managed_by(self.request.user)
+
 
 class DeleteEntry(LoginRequiredMixin, DeleteView):
     model = CommunityEntry
     success_url = reverse_lazy("dash_entry_list")
+
+    def get_queryset(self):
+        return entries_managed_by(self.request.user)
 
 
 class CreateOrg(LoginRequiredMixin, CreateView):
@@ -346,7 +371,9 @@ class CreateMember(LoginRequiredMixin, OrgAdminRequiredMixin, FormView):
         return super().form_valid(form)
 
 
-class AllowListUpdate(LoginRequiredMixin, OrgAdminRequiredMixin, UpdateView):
+class AllowListUpdate(
+    LoginRequiredMixin, OrgAdminRequiredMixin, OrgDriveMixin, UpdateView
+):
     """
     The form to update the allowlist
     """
@@ -361,7 +388,7 @@ class AllowListUpdate(LoginRequiredMixin, OrgAdminRequiredMixin, UpdateView):
         max_line_count = 5000
         line_count = 0
         for line in file:
-            matches = re.findall(b"[\w\.-]+@[\w\.-]+\.\w+", line)  # noqa: W605
+            matches = re.findall(rb"[\w\.-]+@[\w\.-]+\.\w+", line)
             for match in matches:
                 AllowList.objects.get_or_create(
                     email=match.decode("utf-8"),
@@ -384,7 +411,9 @@ class AllowListManage(LoginRequiredMixin, OrgAdminRequiredMixin, TemplateView):
 
     def get(self, request, cam_pk, *args, **kwargs):
 
-        drive = Drive.objects.get(pk=cam_pk)
+        drive = get_object_or_404(
+            Drive, pk=cam_pk, organization_id=self.kwargs["pk"]
+        )
         allowlist = AllowList.objects.filter(drive=drive)
         context = {
             "object": drive,
@@ -393,7 +422,9 @@ class AllowListManage(LoginRequiredMixin, OrgAdminRequiredMixin, TemplateView):
         return render(request, self.template_name, context,)
 
     def post(self, request, cam_pk, *args, **kwargs):
-        drive = Drive.objects.get(pk=cam_pk)
+        drive = get_object_or_404(
+            Drive, pk=cam_pk, organization_id=self.kwargs["pk"]
+        )
         state = drive.state.lower()
         email = self.request.POST["email"]
         link = (
@@ -427,17 +458,19 @@ class AllowListManage(LoginRequiredMixin, OrgAdminRequiredMixin, TemplateView):
         )
 
 
-class AllowListDelete(LoginRequiredMixin, OrgAdminRequiredMixin, DeleteView):
+class AllowListDelete(LoginRequiredMixin, OrgAdminRequiredMixin, View):
     """
-    The view for deleting drives
+    Removes one email from a drive's allowlist
     """
 
-    model = Drive
-    pk_url_kwarg = "cam_pk"
-
-    def delete(self, request, *args, **kwargs):
+    def post(self, request, *args, **kwargs):
         alid = request.POST["alid"]
-        member = AllowList.objects.get(pk=alid)
+        member = get_object_or_404(
+            AllowList,
+            pk=alid,
+            drive_id=kwargs["cam_pk"],
+            drive__organization_id=kwargs["pk"],
+        )
         member.delete()
         url = reverse_lazy("main:manage_allowlist", kwargs=kwargs)
         return HttpResponseRedirect(url)
@@ -541,7 +574,9 @@ class ReviewOrg(LoginRequiredMixin, OrgAdminRequiredMixin, TemplateView):
         return render(request, self.template_name, context)
 
 
-class DriveHome(LoginRequiredMixin, OrgAdminRequiredMixin, DetailView):
+class DriveHome(
+    LoginRequiredMixin, OrgAdminRequiredMixin, OrgDriveMixin, DetailView
+):
     """
     The main drive view
     """
@@ -617,7 +652,9 @@ class CreateDrive(LoginRequiredMixin, OrgAdminRequiredMixin, CreateView):
         return kwargs
 
 
-class UpdateDrive(LoginRequiredMixin, OrgAdminRequiredMixin, UpdateView):
+class UpdateDrive(
+    LoginRequiredMixin, OrgAdminRequiredMixin, OrgDriveMixin, UpdateView
+):
     """
     The view for the form to update drive details
     """
@@ -637,7 +674,9 @@ class UpdateDrive(LoginRequiredMixin, OrgAdminRequiredMixin, UpdateView):
         return kwargs
 
 
-class DeleteDrive(LoginRequiredMixin, OrgAdminRequiredMixin, DeleteView):
+class DeleteDrive(
+    LoginRequiredMixin, OrgAdminRequiredMixin, OrgDriveMixin, DeleteView
+):
     """
     The view for deleting drives
     """

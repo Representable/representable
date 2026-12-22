@@ -271,7 +271,7 @@ class CommunityAdmin(ImportExportModelAdmin):
 
     def export_cois_block_equiv(self, request, queryset):
 
-        df = pd.DataFrame()
+        community_frames = []
         i = 0
         for obj in queryset:
             i += 1
@@ -284,7 +284,9 @@ class CommunityAdmin(ImportExportModelAdmin):
             else:
                 break
             row_data['DISTRICT'] = [i] * len(row_data['BLOCKID'])
-            df = df.append(pd.DataFrame(row_data))
+            community_frames.append(pd.DataFrame(row_data))
+
+        df = pd.concat(community_frames) if community_frames else pd.DataFrame()
 
         return HttpResponse(df.to_csv(index=False), content_type="text/csv")
 
@@ -357,7 +359,7 @@ class CommunityAdmin(ImportExportModelAdmin):
     get_tags.short_description = 'tags'
 
 
-    resource_class = CommunityResource
+    resource_classes = [CommunityResource]
 
 
 admin.site.register(CommunityEntry, CommunityAdmin)

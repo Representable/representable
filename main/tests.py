@@ -90,3 +90,13 @@ class UserTest(TestCase):
         # Destroy fake user.
         print("Test User Delete")
         self.user.delete()
+
+    def test_failed_login_shows_error_on_login_page(self):
+        response = self.client.post(
+            "/accounts/login/",
+            {"login": "nobody@example.com", "password": "wrong-password"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("login_error", response.context)

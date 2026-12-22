@@ -54,7 +54,7 @@ from django.core.mail import send_mail
 from django.core.mail import EmailMultiAlternatives
 from django.core.mail import EmailMessage
 
-from allauth.account import adapter
+from allauth.account.adapter import get_adapter
 from allauth.account.app_settings import ADAPTER
 from allauth.account.forms import LoginForm, SignupForm
 from allauth.account.views import LoginView, SignupView
@@ -88,7 +88,7 @@ from django.utils.html import format_html
 from ..choices import STATES
 from django.views.generic.edit import FormView
 from django.core.serializers import serialize
-from django.utils.translation import ugettext as _
+from django.utils.translation import gettext as _
 from django.utils.translation import (
     activate,
     get_language,
@@ -114,7 +114,6 @@ import hashlib
 import base64
 from django.template import loader
 import shapely.wkt
-import reverse_geocoder as rg
 from taggit.models import Tag
 from state_abbrev import us_state_abbrev
 from django.contrib.auth.models import Group
@@ -169,10 +168,33 @@ Documentation: https://docs.djangoproject.com/en/2.1/topics/class-based-views/
 
 
 # View template for both the signing up and signing in
-class RepresentableLoginView(LoginView):
-    template_name = "account/signup_login.html"
+class LoginAndSignupContextMixin:
+    """
+    Both forms of the combined login/signup page, plus errors carried over
+    from a failed submission through the session.
+    """
+
     login_form = RepresentableLoginForm
     signup_form = RepresentableSignupForm
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["signup_form"] = self.signup_form
+        context["login_form"] = self.login_form
+        if "invalid_login" in self.request.session:
+            context["login_error"] = get_adapter().error_messages[
+                "email_password_mismatch"
+            ]
+            del self.request.session["invalid_login"]
+
+        if "invalid_signup" in self.request.session:
+            context["signup_errors"] = self.request.session["invalid_signup"]
+            del self.request.session["invalid_signup"]
+        return context
+
+
+class RepresentableLoginView(LoginAndSignupContextMixin, LoginView):
+    template_name = "account/signup_login.html"
     request = None
 
     def dispatch(self, request, *args, **kwargs):
@@ -189,26 +211,9 @@ class RepresentableLoginView(LoginView):
         else:
             return redirect(self.request.get_full_path())
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["signup_form"] = self.signup_form
-        context["login_form"] = self.login_form
-        if "invalid_login" in self.request.session:
-            context["login_error"] = self.login_form.error_messages[
-                "email_password_mismatch"
-            ]
-            del self.request.session["invalid_login"]
 
-        if "invalid_signup" in self.request.session:
-            context["signup_errors"] = self.request.session["invalid_signup"]
-            del self.request.session["invalid_signup"]
-        return context
-
-
-class RepresentableSignupView(SignupView):
+class RepresentableSignupView(LoginAndSignupContextMixin, SignupView):
     template_name = "account/signup_login.html"
-    login_form = RepresentableLoginForm
-    signup_form = RepresentableSignupForm
     request = None
 
     def dispatch(self, request, *args, **kwargs):
@@ -228,22 +233,6 @@ class RepresentableSignupView(SignupView):
             )
         else:
             return redirect(self.request.get_full_path())
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["signup_form"] = self.signup_form
-        context["login_form"] = self.login_form
-        if "invalid_login" in self.request.session:
-            context["login_error"] = self.login_form.error_messages[
-                "email_password_mismatch"
-            ]
-            del self.request.session["invalid_login"]
-
-        if "invalid_signup" in self.request.session:
-            context["signup_errors"] = self.request.session["invalid_signup"]
-            del self.request.session["invalid_signup"]
-
-        return context
 
 
 # The view that this class inherits seems to only be used when a user attempts to
@@ -1490,7 +1479,7 @@ class MultiExportView(TemplateView):
         else:
             print('********', 'csv', '********')
             dictform = json.loads(geojson.dumps(final))
-            df = pd.DataFrame()
+            community_frames = []
             properties = ["entry_name", "author_name", "address", "cultural_interests", "economic_interests", "comm_activities", "other_considerations", "custom_response"]
             for i, entry in enumerate(dictform["features"]):
                 row_dict = dict()
@@ -1515,8 +1504,9 @@ class MultiExportView(TemplateView):
                 row_dict['organization'] = [org] * len(row_dict['BLOCKID'])
                 row_dict['drive'] = [drive] * len(row_dict['BLOCKID'])
 
-                df = df.append(pd.DataFrame(row_dict))
+                community_frames.append(pd.DataFrame(row_dict))
 
+            df = pd.concat(community_frames) if community_frames else pd.DataFrame()
             response = HttpResponse(df.to_csv(index=False), content_type="text/csv")
             # response = HttpResponse(content_type='application/zip')
             # with zipfile.ZipFile(response, "w") as z:

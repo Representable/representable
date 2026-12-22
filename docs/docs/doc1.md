@@ -55,18 +55,18 @@ pre-commit install
 
 For non-Mac users, visit the [pre-commit website](https://pre-commit.com/) for alternative setup instructions.
 
-### 4. Create and activate your virtual environment
+### 4. Install uv
 
-```
-python3 -m venv venv
-. venv/bin/activate
-```
+[uv](https://docs.astral.sh/uv/getting-started/installation/) manages Python, the virtual environment, and the dependencies.
 
 ### 5. Install requirements
 
 ```
-pip install -r requirements.txt
+uv sync
 ```
+
+This installs the Python version in `.python-version` if you don't have it, creates `.venv`, and installs the locked dependencies.
+Run commands with `uv run`, for example `uv run python manage.py test`.
 
 For Mac users, you may need to use
 

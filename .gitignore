@@ -68,9 +68,6 @@ coverage.xml
 # Jupyter Notebook
 .ipynb_checkpoints
 
-# pyenv
-.python-version
-
 # celery
 celerybeat-schedule.*
 
@@ -146,4 +143,3 @@ google_token.json
 
 # Docker 
 pg_data/
-representable_plus/data

@@ -326,7 +326,7 @@ class MultiExportView(TemplateView):
         else:
             print('********', 'csv', '********')
             dictform = json.loads(geojson.dumps(final))
-            df = pandas.DataFrame()
+            community_frames = []
             for i, entry in enumerate(dictform["features"]):
                 row_dict = dict()
                 if 'block_group_ids' in entry['properties']:
@@ -336,7 +336,8 @@ class MultiExportView(TemplateView):
                 else:
                     break
                 row_dict['DISTRICT'] = [i + 1] * len(row_dict['BLOCKID'])
-                df = df.append(pandas.DataFrame(row_dict))
+                community_frames.append(pandas.DataFrame(row_dict))
+            df = pandas.concat(community_frames) if community_frames else pandas.DataFrame()
             comm_csv = df.to_csv(index=False)
             response = HttpResponse(content_type='application/zip')
             with zipfile.ZipFile(response, "w") as z:
@@ -372,7 +373,6 @@ class ReportView(View):
     def post(self, request, **kwargs):
         cid = request.POST["cid"]
         email = request.POST["email"]
-        is_org_admin = request.POST["is_org_admin"].replace("/", "")
 
         org_slug = request.POST["org_slug"].replace("/", "")
         drive_slug = request.POST["drive_slug"].replace("/", "")
@@ -382,7 +382,10 @@ class ReportView(View):
         report = Report(community=community, email=email)
         report.save()
 
-        if is_org_admin == "True":
+        # only an admin of the community's organization may hide it
+        if request.user.is_authenticated and request.user.is_org_admin(
+            community.organization_id
+        ):
             report.unapprove()
 
         return HttpResponseRedirect(
