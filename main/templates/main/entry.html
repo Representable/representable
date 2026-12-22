@@ -36,7 +36,6 @@
     var units = "{{drive_units}}";
     var coi_title = "{{coi_title}}";
     var coi_def = "{{coi_def}}";
-    var tags = "{{tags|safe}}";
     var drive_flytox = "{{drive_flytox}}";
     var drive_flytoy = "{{drive_flytoy}}";
     mixpanel.track("Entry Page Loaded",
@@ -48,6 +47,7 @@
     }
     );
 </script>
+{{ tags|json_script:"tags-data" }}
 {% if check_captcha %}<script src='https://www.google.com/recaptcha/api.js' async defer></script>{% endif %}
 <style data="slider-data" type="text/css"></style>
 {% endblock %}

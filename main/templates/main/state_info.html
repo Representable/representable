@@ -44,9 +44,7 @@
             <h5 class="dark-gray-text" style="width: fit-content;"><b> {{ drive_obj.opt_redist_title }} </b><i class="fas fa-angle-down pl-3"></i></h5>
           </button>
         <div class="collapse" id="collapseCriteria1">
-          {% autoescape off %}
-          {{ drive_obj.opt_redist_info }}
-          {% endautoescape %}
+          {{ drive_obj.opt_redist_info|linebreaksbr }}
         </div>
       {% endif %}
     </div>
@@ -66,9 +64,7 @@
             <h5 class="dark-gray-text" style="width: fit-content;"><b>{{ drive_obj.opt_criteria_title }}<i class="fas fa-angle-down pl-3"></i></b></h5>
           </button>
         <div class="collapse" id="collapseCriteria2">
-          {% autoescape off %}
-          {{ drive_obj.opt_criteria_info }}
-          {% endautoescape %}
+          {{ drive_obj.opt_criteria_info|linebreaksbr }}
         </div>
       {% endif %}
     </div>
@@ -88,9 +84,7 @@
             <h5 class="dark-gray-text" style="width: fit-content;"><b>{% trans "Communities of Interest in " %} {{ state_obj.name }}&#32;<i class="fas fa-angle-down pl-3"></i></b></h5>
           </button>
         <div class="collapse" id="collapseCriteria3">
-          {% autoescape off %}
-          {{ drive_obj.opt_coi_def_info }}
-          {% endautoescape %}
+          {{ drive_obj.opt_coi_def_info|linebreaksbr }}
         </div>
       {% endif %}
     </div>

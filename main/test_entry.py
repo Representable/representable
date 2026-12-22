@@ -108,7 +108,10 @@ class EntryTest(TestCase):
         entry_form = CommunityForm(data)
         # Form should pass now without the address form.
         self.assertTrue(CommunityForm.is_valid(entry_form))
-        saved_entry_form = entry_form.save()
+        saved_entry_form = entry_form.save(commit=False)
+        saved_entry_form.user = self.user  # the view sets this, not the form
+        saved_entry_form.save()
+        entry_form.save_m2m()
         # Check that the form was successfully added.
         self.assertTrue(
             CommunityEntry.objects.count() == community_entry_count + 1

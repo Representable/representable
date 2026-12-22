@@ -17,6 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 #
+import uuid
 from allauth.account.forms import LoginForm, SignupForm
 from django import forms
 from django.forms import ModelForm
@@ -71,7 +72,16 @@ class CommunityForm(ModelForm):
 
     class Meta:
         model = CommunityEntry
-        fields = "__all__"
+        # these are set by the server, so a request cannot choose them
+        exclude = (
+            "user",
+            "organization",
+            "drive",
+            "admin_approved",
+            "private",
+            "state",
+            "state_obj",
+        )
         user_polygon = models.PolygonField(
             error_messages={
                 "required": "User polygon missing. Please draw your community."
@@ -84,7 +94,6 @@ class CommunityForm(ModelForm):
             error_messages={"required": "Census blocks polygon missing."}
         )
         widgets = {
-            "user": forms.HiddenInput(),
             "entry_ID": forms.HiddenInput(),
             "census_blocks_polygon_array": forms.HiddenInput(),
             "census_blocks_polygon": forms.HiddenInput(),
@@ -146,6 +155,13 @@ class CommunityForm(ModelForm):
             "tags": "Input a comma-separated list of tags for your community: ",
             "entry_name": "Input your community's name: ",
         }
+
+    def clean_entry_ID(self):
+        # it ends up in URLs and storage keys
+        try:
+            return str(uuid.UUID(self.cleaned_data["entry_ID"]))
+        except ValueError:
+            raise forms.ValidationError("Invalid community ID.")
 
     def clean(self):
         """

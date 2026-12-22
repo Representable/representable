@@ -35,6 +35,10 @@ LOGGING = {
             'level': 'DEBUG',
             'propagate': True,
         },
+        # query logging would write street addresses and emails to debug.log
+        'django.db.backends': {
+            'level': 'INFO',
+        },
     },
 }
 # Print outgoing email to the runserver console instead of sending it

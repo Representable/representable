@@ -17,14 +17,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 #
+import io
 import os
+import zipfile
 from unittest import mock
+from unittest.mock import patch
 
 from django.test import TestCase, Client, override_settings
 from main.forms import CommunityForm
 from main.views import EntryView
 from django.contrib.auth import get_user_model
-from main.models import State, Organization, Membership
+from main.models import State, Organization, Membership, Drive, CommunityEntry
 from django.core import mail
 
 class UserTest(TestCase):
@@ -157,3 +160,119 @@ class LocalSubmissionTest(TestCase):
             response,
             "/submission/thanks/11111111-1111-1111-1111-111111111111/mi",
         )
+
+
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    STORAGES={
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    },
+)
+class PrivacyAndInjectionTests(TestCase):
+    POLYGON = "SRID=4326;POLYGON((-74 40,-74 41,-73 41,-73 40,-74 40))"
+
+    def setUp(self):
+        User = get_user_model()
+        self.state = State.objects.create(name="New York", abbr="NY")
+        self.author = User.objects.create_user("author", "author@example.com", "pw")
+        self.admin = User.objects.create_user("admin", "admin@example.com", "pw")
+        self.outsider = User.objects.create_user("outsider", "outsider@example.com", "pw")
+        self.org = Organization.objects.create(name="Org", slug="org", states=["NY"])
+        self.other_org = Organization.objects.create(name="Other", slug="other", states=["NY"])
+        Membership.objects.create(member=self.admin, organization=self.org)
+        Membership.objects.create(member=self.outsider, organization=self.other_org)
+        self.drive = Drive.objects.create(
+            name="Secret", slug="secret", organization=self.org, state="NY", private=True
+        )
+        self.entry = CommunityEntry.objects.create(
+            user=self.author, user_name="Author Name", entry_name="Hidden community",
+            drive=self.drive, organization=self.org, state="ny", state_obj=self.state,
+            private=True, census_blocks_polygon=self.POLYGON, cultural_interests="x",
+        )
+
+    def exports(self):
+        """The body of every export that could include the private community."""
+        bodies = [self.client.post("/multiexport/NY/geo/", {"cois": '["all"]'}).content]
+        for path in ("/multiexport/drive/secret/geo/", "/multiexport/org/org/geo/"):
+            content = self.client.get(path).content
+            if content.startswith(b"PK"):
+                with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                    content = b"".join(archive.read(name) for name in archive.namelist())
+            bodies.append(content)
+        return bodies
+
+    def assert_hidden(self):
+        for body in self.exports():
+            self.assertNotIn(b"Hidden community", body)
+        self.assertNotContains(self.client.get("/map/p/org/secret/"), "Hidden community")
+        self.assertEqual(self.client.get(f"/submission/{self.entry.entry_ID}").status_code, 404)
+        response = self.client.get("/export/geojson/", {"map_id": self.entry.entry_ID})
+        self.assertEqual(response.status_code, 404)
+
+    def test_private_community_is_hidden_from_visitors_and_outsiders(self):
+        self.assert_hidden()
+        self.client.force_login(self.outsider)
+        self.assert_hidden()
+
+    def test_private_community_is_open_to_its_author_and_admins(self):
+        for user in (self.author, self.admin):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(f"/submission/{self.entry.entry_ID}").status_code, 200)
+            self.assertContains(self.client.get("/map/p/org/secret/"), "Hidden community")
+
+    def test_partial_id_opens_nothing(self):
+        self.client.force_login(self.author)
+        partial = str(self.entry.entry_ID)[:8]
+        self.assertEqual(self.client.get(f"/submission/{partial}").status_code, 404)
+
+    def test_drive_must_belong_to_the_organization_in_the_address(self):
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get("/map/p/other/secret/").status_code, 404)
+
+    def test_drive_text_and_tags_are_escaped(self):
+        attack = "</script><img src=x onerror=alert(1)>"
+        self.drive.opt_redist_title = "About"
+        self.drive.opt_redist_info = self.drive.opt_criteria_info = attack
+        self.drive.opt_coi_def_info = attack
+        self.drive.save()
+        self.entry.tags.add(attack)
+        self.assertNotContains(self.client.get("/drive/secret/"), attack)
+        self.client.force_login(self.outsider)
+        self.assertNotContains(self.client.get("/entry/ny/"), attack)
+
+    def post_entry(self, path, **extra):
+        return self.client.post(path, {
+            "entry_ID": "22222222-2222-2222-2222-222222222222",
+            "entry_name": "Forged",
+            "user_name": "Someone",
+            "cultural_interests": "Parks",
+            "economic_interests": "",
+            "comm_activities": "",
+            "other_considerations": "",
+            "block_groups": "360000000001",
+            "census_blocks": "",
+            "census_blocks_polygon": self.POLYGON,
+            "census_blocks_polygon_array": self.POLYGON,
+            "population": 1,
+            **extra,
+        })
+
+    def test_submitter_cannot_choose_author_organization_or_drive(self):
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "PERSPECTIVE_API_KEY"):
+            os.environ.pop(key, None)
+        self.client.force_login(self.outsider)
+        with self.settings(SKIP_UNCONFIGURED_SERVICES=True, CHECK_CAPTCHA_SUBMIT=False), \
+                patch.dict(os.environ, {"AUDIT_SECRET": "test"}):
+            self.post_entry(
+                "/entry/ny/", user=self.author.pk, organization=self.org.pk, drive=self.drive.pk
+            )
+        forged = CommunityEntry.objects.get(entry_name="Forged")
+        self.assertEqual(forged.user, self.outsider)
+        self.assertIsNone(forged.organization)
+        self.assertIsNone(forged.drive)
+
+    def test_uninvited_user_cannot_post_to_a_private_drive(self):
+        self.client.force_login(self.outsider)
+        self.post_entry("/entry/drive/secret/ny")
+        self.assertFalse(CommunityEntry.objects.filter(entry_name="Forged").exists())

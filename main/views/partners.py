@@ -38,6 +38,7 @@ from django.templatetags.static import static
 from django.urls import reverse, reverse_lazy
 
 from ..community_map_data import listed_community, map_settings
+from ..visibility import listable_by
 
 from .main import make_geojson
 
@@ -69,13 +70,16 @@ class PartnerMap(TemplateView):
         context = super().get_context_data(**kwargs)
         organization = get_object_or_404(Organization, slug=self.kwargs["slug"])
         drive_slug = self.kwargs["drive"]
-        drive = get_object_or_404(Drive, slug=drive_slug) if drive_slug else None
+        drive = (
+            get_object_or_404(Drive, slug=drive_slug, organization=organization)
+            if drive_slug else None
+        )
         user = self.request.user
         is_organization_admin = user.is_authenticated and user.is_org_admin(organization.id)
 
         submissions = (drive or organization).submissions.all()
         if not is_organization_admin:
-            submissions = submissions.filter(admin_approved=True)
+            submissions = listable_by(user, submissions.filter(admin_approved=True))
         submissions = (
             submissions.defer("census_blocks_polygon_array")
             .select_related("organization", "drive", "user")
@@ -140,6 +144,8 @@ class MultiExportView(TemplateView):
             query = CommunityEntry.objects.filter(
                 organization__slug=org, admin_approved=True
             )
+
+        query = listable_by(request.user, query)
 
         if not query:
             # TODO: if the query is empty, return something more appropriate

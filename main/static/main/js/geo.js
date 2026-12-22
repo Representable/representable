@@ -384,8 +384,7 @@ function surveyP1ToAddress() {
 
 // TODO: update so that these are objects, then they will show up
 // move this outside this function and load in existing tags from server
-tags_repl = tags.replaceAll("'", '"');
-tagslist = JSON.parse(tags_repl ? tags_repl : '{}');
+tagslist = JSON.parse(document.getElementById("tags-data").textContent);
 
 var tagnames = new Bloodhound({
   datumTokenizer: Bloodhound.tokenizers.obj.whitespace('text'),
@@ -485,6 +484,10 @@ function startSurvey() {
       name: 'tagnames',
       displayKey: 'text',
       source: tagnames.ttAdapter(),
+      templates: {
+        // other people write tags, and the default template treats them as HTML
+        suggestion: (tag) => $("<p>").text(tag.text).prop("outerHTML"),
+      },
     }
   });
 

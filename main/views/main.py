@@ -63,6 +63,7 @@ from allauth.account.forms import LoginForm, SignupForm
 from allauth.account.views import LoginView, SignupView
 from django.forms import formset_factory
 from ..emails import primary_email_address
+from ..visibility import can_open, listable_by
 from ..forms import (
     CommunityForm,
     AddressForm,
@@ -387,7 +388,7 @@ class Submission(View):
         m_uuid = str(self.kwargs["map_id"])
         if not m_uuid:
             raise Http404
-        query = CommunityEntry.objects.filter(entry_ID__startswith=m_uuid)
+        query = CommunityEntry.objects.filter(entry_ID=m_uuid)
         if not query:
             raise Http404
 
@@ -396,7 +397,7 @@ class Submission(View):
             state = ""
         else:
             if "abbr" in self.kwargs:
-                state = folder_name
+                state = self.kwargs["abbr"]
             else:
                 state = user_map.state
 
@@ -432,8 +433,8 @@ class Submission(View):
         m_uuid = str(self.kwargs["map_id"])
         if not m_uuid:
             raise Http404
-        query = CommunityEntry.objects.filter(entry_ID__startswith=m_uuid)
-        if not query:
+        query = CommunityEntry.objects.filter(entry_ID=m_uuid)
+        if not query or not can_open(request.user, query[0]):
             raise Http404
 
         # query will have length 1 or database is invalid
@@ -700,16 +701,11 @@ class ExportView(TemplateView):
     template = "main/export.html"
 
     def get(self, request, *args, **kwargs):
-        m_uuid = self.request.GET.get("map_id", None)
-        if m_uuid:
-            query = CommunityEntry.objects.filter(entry_ID__startswith=m_uuid)
-            query = query[0]
-
-        if not query:
-            context = {
-                "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-            }
-            return render(request, self.template_name, context)
+        query = get_object_or_404(
+            CommunityEntry, entry_ID=request.GET.get("map_id")
+        )
+        if not can_open(request.user, query):
+            raise Http404
 
         if "abbr" in self.kwargs:
             folder_name = self.kwargs["abbr"]
@@ -867,6 +863,15 @@ def make_geojson_for_s3(entry):
     return feature
 
 
+def can_submit_to(user, drive):
+    """A private drive takes entries only from its admins and allowlist."""
+    if not drive.private or user.is_org_admin(drive.organization_id):
+        return True
+    return AllowList.objects.filter(
+        organization=drive.organization_id, email=user.email
+    ).exists()
+
+
 class EntryView(LoginRequiredMixin, View):
     """
     EntryView displays the form and map selection screen.
@@ -958,17 +963,8 @@ class EntryView(LoginRequiredMixin, View):
             organization = drive.organization
             organization_name = organization.name
             organization_id = organization.id
-            org_admin = self.request.user.is_org_admin(drive.organization.id)
-            on_allowlist = False
-            allowlist_q = AllowList.objects.filter(
-                organization=drive.organization.id,
-                email=self.request.user.email,
-            )
-            if allowlist_q:
-                on_allowlist = True
-            if drive.private and not (org_admin or on_allowlist):
-                # if someone somehow gets the URL for a private drive,
-                # redirect them if they're not an org admin or on the allowlist
+            if not can_submit_to(self.request.user, drive):
+                # if someone somehow gets the URL for a private drive
                 return redirect(reverse_lazy("main:entry"))
             address_required = drive.require_user_addresses
             drive_units = drive.units
@@ -1010,6 +1006,14 @@ class EntryView(LoginRequiredMixin, View):
     def post(self, request, *args, **kwargs):
         # for creation of BlockGroup and CensusBlock objects
         STATES_USING_OLD_UNITS = ["il", "ok"]
+
+        drive = None
+        if self.kwargs["drive"]:
+            drive = get_object_or_404(Drive, slug=self.kwargs["drive"])
+            if drive.state != self.kwargs["abbr"].upper():
+                raise Http404
+            if not can_submit_to(request.user, drive):
+                return redirect(reverse_lazy("main:entry"))
 
         comm_form = self.community_form_class(request.POST, label_suffix="")
         addr_form = self.address_form_class(request.POST, label_suffix="")
@@ -1105,6 +1109,8 @@ class EntryView(LoginRequiredMixin, View):
                     return render(request, self.template_name, context)
 
             entryForm = comm_form.save(commit=False)
+            # never taken from the submitted data
+            entryForm.user = request.user
             # local development can run without AWS keys
             upload_to_s3 = not settings.SKIP_UNCONFIGURED_SERVICES or bool(
                 os.environ.get("AWS_ACCESS_KEY_ID")
@@ -1114,13 +1120,11 @@ class EntryView(LoginRequiredMixin, View):
                 aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
                 aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),
             )
-            if self.kwargs["drive"]:
-                drive = Drive.objects.get(slug=self.kwargs["drive"])
-                folder_name = self.kwargs["drive"]
-                if drive:
-                    entryForm.drive = drive
-                    entryForm.organization = drive.organization
-                    entryForm.private = drive.private
+            if drive:
+                folder_name = drive.slug
+                entryForm.drive = drive
+                entryForm.organization = drive.organization
+                entryForm.private = drive.private
 
             else:
                 folder_name = self.kwargs["abbr"]
@@ -1184,9 +1188,6 @@ class EntryView(LoginRequiredMixin, View):
             del finalres["admin_approved"]
 
             string_to_hash = str(finalres)
-            print("finalres: ")
-            print(finalres)
-
             if (
                 flagText(comm_form.data["entry_name"])
                 or flagText(comm_form.data["user_name"])
@@ -1220,9 +1221,7 @@ class EntryView(LoginRequiredMixin, View):
                 )
                 del addres["id"]
                 finalres.update(addres)
-                print("polygon: " + finalres["census_blocks_polygon"])
                 string_to_hash = str(finalres)
-                print("string_to_hash: " + string_to_hash)
 
             digest = hmac.new(
                 bytes(os.environ.get("AUDIT_SECRET"), encoding="utf8"),
@@ -1275,13 +1274,13 @@ class MultiExportView(TemplateView):
 
         if "all" not in cois:
             query = (
-                state_obj.submissions.filter(entry_ID__in=cois)
+                listable_by(request.user, state_obj.submissions.filter(entry_ID__in=cois))
                 .defer("census_blocks_polygon_array", "user_polygon")
                 .prefetch_related("organization", "drive")
             )
         else:
             query = (
-                state_obj.submissions.all()
+                listable_by(request.user, state_obj.submissions.all())
                 .defer("census_blocks_polygon_array", "user_polygon")
                 .prefetch_related("organization", "drive")
             )
