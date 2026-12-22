@@ -1,0 +1,11 @@
+[project]
+name = "representable-tiles"
+version = "0.1.0"
+description = "Builds the PMTiles map layers that replace Representable's Mapbox tilesets"
+requires-python = ">=3.12"
+dependencies = [
+    "pyshp>=2.3",
+]
+
+[tool.uv]
+package = false

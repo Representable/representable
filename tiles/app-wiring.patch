@@ -1,0 +1,154 @@
+--- a/main/community_map_data.py
++++ b/main/community_map_data.py
+@@ -41,9 +41,17 @@
+     }
+ 
+ 
++def local_census_tiles():
++    """{state: base URL} for states whose census tiles we serve ourselves, see tiles/README.md."""
++    url = os.environ.get("TILES_URL", "").rstrip("/")
++    states = os.environ.get("TILES_STATES", "").lower().split(",")
++    return {state.strip(): url for state in states if url and state.strip()}
++
++
+ def map_settings(request):
+     return {
+         "mapbox_access_token": os.environ.get("DISTR_MAPBOX_KEY"),
+         "mapbox_account_name": os.environ.get("MAPBOX_USER_NAME"),
++        "census_tiles_by_state": local_census_tiles(),
+         "csrf_token": get_token(request),
+     }
+--- a/main/views/main.py
++++ b/main/views/main.py
+@@ -43,6 +43,7 @@
+     community_geometry,
+     community_summary,
+     listed_community,
++    local_census_tiles,
+     map_settings,
+ )
+ from django.contrib.auth.mixins import (
+@@ -1017,6 +1018,7 @@
+             "drive_flytoy": drive_flytoy,
+             "drive_slug": drive_slug,
+             "state": abbr,
++            "census_tiles_url": local_census_tiles().get(abbr.lower(), ""),
+             "address_required": address_required,
+             "drive_units": drive_units,
+             "coi_title": coi_title,
+--- a/main/templates/main/entry.html
++++ b/main/templates/main/entry.html
+@@ -25,6 +25,7 @@
+     var drive_slug = "{{drive_slug}}";
+     var organization_name = "{{organization_name}}";
+     var state = "{{state}}";
++    var census_tiles_url = "{{ census_tiles_url }}";
+     var address_required = "{{address_required}}";
+     var census_key = "{{ census_key }}";
+     var language = "{{LANGUAGE_CODE}}";
+--- a/main/static/main/js/geo.js
++++ b/main/static/main/js/geo.js
+@@ -1373,9 +1373,13 @@
+ 
+ // add a new source layer
+ function newSourceLayer(name, mbCode) {
++  // census_tiles_url is set for states whose blocks and block groups we serve ourselves
++  var isCensus = mbCode === state + bl_suffix || mbCode === state + bg_suffix;
+   map.addSource(name, {
+     type: "vector",
+-    url: "mapbox://" + mapbox_user_name + "." + mbCode,
++    url: census_tiles_url && isCensus
++      ? "pmtiles://" + census_tiles_url + "/" + mbCode + ".pmtiles"
++      : "mapbox://" + mapbox_user_name + "." + mbCode,
+   });
+ }
+ // census block data - lines only, always visible
+--- a/frontend/src/map/create_map.js
++++ b/frontend/src/map/create_map.js
+@@ -6,10 +6,13 @@
+   transformMapboxStyle,
+   transformMapboxUrl,
+ } from "maplibregl-mapbox-request-transformer";
++import { Protocol as PmtilesProtocol } from "pmtiles";
+ import "maplibre-gl/dist/maplibre-gl.css";
+ import "@mapbox/mapbox-gl-geocoder/dist/mapbox-gl-geocoder.css";
+ 
+ maplibregl.setWorkerUrl(maplibreWorkerUrl);
++// lets sources use pmtiles:// URLs, see tiles/README.md
++maplibregl.addProtocol("pmtiles", new PmtilesProtocol().tile);
+ 
+ export { maplibregl };
+ 
+--- a/frontend/src/map/reference_layers.js
++++ b/frontend/src/map/reference_layers.js
+@@ -85,10 +85,16 @@
+ }
+ 
+ /** Adds every reference source and layer, hidden until the visitor switches it on. */
+-export function addReferenceLayers(map, { stateAbbreviation, mapboxAccountName }) {
++export function addReferenceLayers(map, { stateAbbreviation, mapboxAccountName, censusTilesByState }) {
+   const hidden = { visibility: "none" };
+   const censusBlockTilesetName = `${stateAbbreviation}block20`;
+-  map.addSource(censusBlockTilesetName, { type: "vector", url: `mapbox://${mapboxAccountName}.${censusBlockTilesetName}` });
++  const censusTilesUrl = censusTilesByState?.[stateAbbreviation];
++  map.addSource(censusBlockTilesetName, {
++    type: "vector",
++    url: censusTilesUrl
++      ? `pmtiles://${censusTilesUrl}/${censusBlockTilesetName}.pmtiles`
++      : `mapbox://${mapboxAccountName}.${censusBlockTilesetName}`,
++  });
+   map.addLayer(
+     {
+       id: DEMOGRAPHIC_SHADING_LAYER_ID,
+--- a/frontend/src/map/use_reference_layers.js
++++ b/frontend/src/map/use_reference_layers.js
+@@ -11,7 +11,7 @@
+ } from "./reference_layers.js";
+ 
+ /** State behind the layer switches. getMap is read lazily because the map is created on mount. */
+-export function useReferenceLayers(getMap, { stateAbbreviation, mapboxAccountName }) {
++export function useReferenceLayers(getMap, { stateAbbreviation, mapboxAccountName, censusTilesByState }) {
+   const boundaryLayers = listBoundaryLayers(stateAbbreviation, mapboxAccountName);
+   const selection = reactive({ boundaryLayerId: null, electionId: null, demographicId: null });
+ 
+@@ -20,7 +20,7 @@
+     elections: listElections(stateAbbreviation),
+     demographics: listDemographics(stateAbbreviation),
+     selection,
+-    addToMap: () => addReferenceLayers(getMap(), { stateAbbreviation, mapboxAccountName }),
++    addToMap: () => addReferenceLayers(getMap(), { stateAbbreviation, mapboxAccountName, censusTilesByState }),
+     selectBoundaryLayer(layerId) {
+       selection.boundaryLayerId = layerId;
+       showOnlyBoundaryLayer(getMap(), boundaryLayers.map((layer) => layer.id), layerId);
+--- a/frontend/src/components/SubmissionMap.vue
++++ b/frontend/src/components/SubmissionMap.vue
+@@ -21,6 +21,7 @@
+ const referenceLayers = useReferenceLayers(() => map, {
+   stateAbbreviation: props.pageData.state_abbreviation,
+   mapboxAccountName: props.pageData.mapbox_account_name,
++  censusTilesByState: props.pageData.census_tiles_by_state,
+ });
+ const isReferenceReady = ref(false);
+ const PANELS = [
+--- a/frontend/src/components/CommunityMapPage.vue
++++ b/frontend/src/components/CommunityMapPage.vue
+@@ -37,6 +37,7 @@
+ const referenceLayers = useReferenceLayers(() => map, {
+   stateAbbreviation,
+   mapboxAccountName: props.pageData.mapbox_account_name,
++  censusTilesByState: props.pageData.census_tiles_by_state,
+ });
+ 
+ const searchText = ref("");
+--- a/.env.example
++++ b/.env.example
+@@ -20,6 +20,9 @@
+ # Required for the maps to load
+ DISTR_MAPBOX_KEY=
+ MAPBOX_USER_NAME=
++# Optional: census tiles served by us instead of Mapbox, see tiles/README.md
++#TILES_URL=http://localhost:8001
++#TILES_STATES=de
+ 
+ # Hashes each community submission (Signature model)
+ AUDIT_SECRET=long_line_of_text
