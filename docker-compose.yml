@@ -8,11 +8,19 @@ services:
     # environment:
     #   - DATABASE_URL=postgresql://representable:password@db/representable_db
     env_file:
-      - .env
+      - ${ENV_FILE:-local.env}
     ports:
       - "8000:8000"
     tty: true
     stdin_open: true
+  frontend:
+    image: node:26-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+      - /app/node_modules
+    # rebuilds main/static/main/dist whenever a file in frontend/ changes
+    command: sh -c "npm ci && npm run build -- --watch"
   db:
     image: postgis/postgis:17-3.4-alpine
     restart: unless-stopped

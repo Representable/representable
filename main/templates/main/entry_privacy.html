@@ -99,7 +99,9 @@
                     </button>
                 </div>
             </div>
+            {% if check_captcha %}
             <div class="col-12 text-center p-0"><div class="g-recaptcha pt-0 mr-4 mr-md-0" data-sitekey="{{recaptcha_public}}"></div></div>
+            {% endif %}
         </div>
 
         <div class="row my-5 pb-2">

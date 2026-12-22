@@ -37,23 +37,15 @@ var bl_suffix = "block";
 
 // var demCache = {}; // add dictionaries for demographics info we want to track
 
-// if (STATES_USING_OLD_UNITS.indexOf(state) >= 0) {
-//   old_units = true;
-//   block_id = "BLOCKID10";
-//   bg_id = "GEOID10";
-//   unit_id = bg_id;
-// }
-if (STATES_WITHOUT_NEW_FILES.indexOf(state) < 0){
-  bg_id = "GEOCODE";
-  block_id = "GEOCODE";
-  unit_id = bg_id;
-  bg_suffix = "bg20";
-  bl_suffix = "block20";
-  has20 = true;
-  layer_suffix = bg_suffix;
-  if (state == 'nh') {
-    block_id = "GEOID20";
-  }
+bg_id = "GEOCODE";
+block_id = "GEOCODE";
+unit_id = bg_id;
+bg_suffix = "bg20";
+bl_suffix = "block20";
+has20 = true;
+layer_suffix = bg_suffix;
+if (state == 'nh') {
+  block_id = "GEOID20";
 }
 if (dane_cty) {
   bg_id = "WARD_FIPS";
@@ -1093,11 +1085,10 @@ function geocoderRender(item) {
 
 // Initialize the Map
 /* eslint-disable */
-var map = new mapboxgl.Map({
-  container: "map", // container id
-  style: "mapbox://styles/districter-team/ckdfv8riy0uf51hqu1g7qjrha", //hosted style id
-  center: [-96.7026, 40.8136], // starting position - Lincoln, NE :)
-  zoom: 3, // starting zoom -- higher is closer
+var map = createMapboxStyledMap({
+  container: "map",
+  mapboxStyleUrl: "mapbox://styles/districter-team/ckdfv8riy0uf51hqu1g7qjrha",
+  accessToken: mapboxAccessToken,
   minZoom: 6.5,
 });
 
@@ -1110,27 +1101,23 @@ var inputs = layerList.getElementsByTagName("input");
 
 function switchLayer(layer) {
   var layerId = layer.target.id;
-  map.setStyle("mapbox://styles/mapbox/" + layerId);
+  setMapboxStyle(map, "mapbox://styles/mapbox/" + layerId);
 }
 
 for (let i = 0; i < inputs.length; i++) {
   inputs[i].onclick = switchLayer;
 }
 
-var geocoder = new MapboxGeocoder({
-  accessToken: mapboxgl.accessToken,
-  country: "us",
-  mapboxgl: mapboxgl,
+var geocoder = createPlaceSearch({
+  accessToken: mapboxAccessToken,
   placeholder: "Search Location",
   flyTo: {
     maxZoom: 14, // If you want your result not to go further than a specific zoom
   }
 });
 
-var modalGeocoder = new MapboxGeocoder({
-  accessToken: mapboxgl.accessToken,
-  country: "us",
-  mapboxgl: mapboxgl,
+var modalGeocoder = createPlaceSearch({
+  accessToken: mapboxAccessToken,
   placeholder: "Search Location",
   flyTo: {
     maxZoom: 14, // If you want your result not to go further than a specific zoom
@@ -1170,7 +1157,7 @@ class DropdownButton {
 
     this._map = map;
     this._container = document.createElement("div");
-    this._container.className = "mapboxgl-ctrl mapboxgl-ctrl-group draw-group";
+    this._container.className = "maplibregl-ctrl maplibregl-ctrl-group draw-group";
     this._container.id = "draw-group-container";
     this._container.appendChild(dropdown_control);
     return this._container;
@@ -1198,7 +1185,7 @@ class SelectRadiusButton {
       '<form><label for="radius-control" class="sr-only">Choose a selection size: </label><input type="range" min="0" max="50" value="0" class="custom-range" style="width:75%;" id="radius-control"></form>';
     this._map = map;
     this._container = document.createElement("div");
-    this._container.className = "mapboxgl-ctrl mapboxgl-ctrl-group draw-group";
+    this._container.className = "maplibregl-ctrl maplibregl-ctrl-group draw-group";
     this._container.appendChild(radius_control);
     return this._container;
   }
@@ -1432,7 +1419,7 @@ function hideWarningMessage() {
 
 // Only add zoom buttons to medium and large screen devices (non-mobile)
 if (!window.matchMedia("screen and (max-width: 760px)").matches) {
-  var nav = new mapboxgl.NavigationControl({
+  var nav = new maplibregl.NavigationControl({
         showCompass: false
       });
 

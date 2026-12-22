@@ -1199,12 +1199,12 @@ Entry Mapping Page
     border-radius: 1.5rem;
 }
 
-.mapboxgl-ctrl-top-right .mapboxgl-ctrl
+.maplibregl-ctrl-top-right .maplibregl-ctrl
 {
     margin: 1rem 1rem 0 0;
 }
 
-.mapboxgl-ctrl-group
+.maplibregl-ctrl-group
 {
     background: rgba(247, 247, 247, 1);
 }
@@ -1853,7 +1853,7 @@ Entry Mapping Page
     padding-right: 8px;
 }
 
-.mapboxgl-popup
+.maplibregl-popup
 {
     max-width: 400px;
     /* font-family: Inter, system-ui, sans-serif; */

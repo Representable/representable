@@ -17,6 +17,7 @@ MIXPANEL_TOKEN = "ce31fc3e8e15a16619bb3672f9c25407"
 RECAPTCHA_PUBLIC = "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
 RECAPTCHA_PRIVATE = os.getenv("RECAPTCHA_PRIVATE_DEV")
 CHECK_CAPTCHA_SUBMIT = False
+SKIP_UNCONFIGURED_SERVICES = True
 
 LOGGING = {
     'version': 1,
@@ -36,3 +37,5 @@ LOGGING = {
         },
     },
 }
+# Print outgoing email to the runserver console instead of sending it
+MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}

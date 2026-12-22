@@ -76,6 +76,7 @@ celerybeat-schedule.*
 
 # Environments
 .env
+local.env
 .venv
 env/
 pyenv/

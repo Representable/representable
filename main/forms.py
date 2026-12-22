@@ -171,16 +171,6 @@ class CommunityForm(ModelForm):
             raise forms.ValidationError(errors)
 
 
-class DeletionForm(ModelForm):
-    class Meta:
-        model = CommunityEntry
-        fields = ["user", "entry_ID"]
-        widgets = {
-            "user": forms.HiddenInput(),
-            "entry_ID": forms.HiddenInput(),
-        }
-
-
 class OrganizationForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

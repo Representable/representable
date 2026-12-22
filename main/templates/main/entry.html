@@ -1,23 +1,12 @@
 {% extends 'main/base.html' %}
-{% load leaflet_tags %}
 {% load static %}
 {% load widget_tweaks %}
 {% load i18n %}
 {% block head %}
 {{ form.media.css }}
-{% leaflet_js %}
-{% leaflet_css %}
 
-<!-- https://docs.mapbox.com/mapbox-gl-js/example/mapbox-gl-draw/ -->
-<!--  Mapbox GL JS-->
 <meta name='viewport' content='initial-scale=1,maximum-scale=1,user-scalable=no' />
-<!--  GeoCoder -->
 <meta name='robots' content='noindex, nofollow'>
-<script src='https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-geocoder/v2.1.0/mapbox-gl-geocoder.min.js'></script>
-<link rel='stylesheet' href='https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-geocoder/v2.1.0/mapbox-gl-geocoder.css' type='text/css' />
-<!--  Polygon Draw-->
-<script src='https://api.tiles.mapbox.com/mapbox-gl-js/v0.53.1/mapbox-gl.js'></script>
-<link href='https://api.tiles.mapbox.com/mapbox-gl-js/v0.53.1/mapbox-gl.css' rel='stylesheet' />
 <!-- Bootstrap tags js for formatting -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-tagsinput/0.8.0/bootstrap-tagsinput.css" integrity="sha512-xmGTNt20S0t62wHLmQec2DauG9T+owP9e6VU8GigI0anN7OXLip9i7IwEhelasml2osdxX71XcYm6BQunTQeQg==" crossorigin="anonymous" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-tagsinput/0.8.0/bootstrap-tagsinput.js" integrity="sha512-VvWznBcyBJK71YKEKDMpZ0pCVxjNuKwApp4zLF3ul+CiflQi6aIJR+aZCP/qWsoFBA28avL5T5HA+RE+zrGQYg==" crossorigin="anonymous"></script>
@@ -27,9 +16,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/shepherd.js@lHOatest/dist/css/shepherd.css"/>
 <script src="https://cdn.jsdelivr.net/npm/shepherd.js@latest/dist/js/shepherd.min.js"></script>
 
-<!--  Mapbox Draw -->
-<script src='https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.0.9/mapbox-gl-draw.js'></script>
-<link rel='stylesheet' href='https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.0.9/mapbox-gl-draw.css' type='text/css' />
+<link rel="stylesheet" href="{% static 'main/dist/style.css' %}">
 <link rel="stylesheet" href="{% static 'main/css/style.css' %}">
 <script type="text/javascript">
     sessionStorage.setItem("allChecks", "pass");
@@ -61,7 +48,7 @@
     }
     );
 </script>
-<script src='https://www.google.com/recaptcha/api.js' async defer></script>
+{% if check_captcha %}<script src='https://www.google.com/recaptcha/api.js' async defer></script>{% endif %}
 <style data="slider-data" type="text/css"></style>
 {% endblock %}
 
@@ -177,22 +164,16 @@
     {% block script %}
     {{ form.media.js }}
     <script type="text/javascript">
-        mapboxgl.accessToken = "{{ mapbox_key }}";
+        var mapboxAccessToken = "{{ mapbox_key }}";
     </script>
-    <script type="text/javascript" src="{% static 'main/js/components/keys.js' %}"></script>
+    <script type="module" src="{% static 'main/dist/entry_form_map.js' %}"></script>
     <script type="text/javascript" src="{% static 'main/js/components/states.js' %}"></script>
     <script type="text/javascript" src="{% static 'main/js/wicket.js' %}"></script>
-    <script type="text/javascript" src="{% static 'main/js/geo.js' %}"></script>
+    <script defer src="{% static 'main/js/geo.js' %}"></script>
     <script type="text/javascript">
         // Entry page
         mixpanel.track_links(".dropdown-user-guide", "User Guide Link Pressed (Entry Help Dropdown)");
         mixpanel.track_links(".dropdown-send-feedback", "Send Feedback Link Pressed (Entry Help Dropdown)");
-
-        document.getElementById("dropuphelp").addEventListener("click",
-            function(){
-                mixpanel.track("Dropup Help Button Pressed (Entry Page)");
-            }
-        );
 
         mixpanel.track_forms("#entryForm", "Entry Form Submitted", {
             "drive_id": drive_id,
@@ -204,13 +185,14 @@
     </script>
     <script type="text/javascript">
     function validateRecaptcha() {
-            var response = grecaptcha.getResponse();
-            if (response.length === 0 && "{{ check_captcha }}" === "True") {
-            document.getElementById("need_captcha").classList.remove("d-none");
-            scrollIntoViewSmooth(document.getElementById("need_captcha"));
-            animateStepBackward(5, 4, null);
-            return false;
+            {% if check_captcha %}
+            if (grecaptcha.getResponse().length === 0) {
+                document.getElementById("need_captcha").classList.remove("d-none");
+                scrollIntoViewSmooth(document.getElementById("need_captcha"));
+                animateStepBackward(5, 4, null);
+                return false;
             }
+            {% endif %}
 
             sessionStorage.clear();
             return true;

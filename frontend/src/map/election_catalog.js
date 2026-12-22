@@ -1,105 +1,6 @@
-// used for adding the source-layer on boundaries tilesets
-var BOUNDARIES_ABBREV = {
-  "adm": "admin",
-  "pos": "postal",
-  "sta": "stats",
-  "loc": "locality",
-  "leg": "legislative"
-}
+// Which elections have precinct-level results, per state
 
-var BOUNDARIES_LAYERS = {
-  "leg2": "Congressional Districts",
-  "leg3": "State Senate Districts",
-  "leg4": "State House Districts",
-  "adm2": "Counties",
-  "pos4": "5-digit Postcode Areas",
-  "sta5": "2010 Census Block Groups"
-}
-var BOUNDARIES_COLORS = {
-  "leg2": "rgb(60, 180, 75)", // green
-  "leg3": "rgb(245, 130, 49)", // orange
-  "leg4": "rgb(145, 30, 180)", // purple
-  "adm2": "rgb(230, 25, 75)", // red
-  "pos4": "rgb(67, 99, 216)", // blue
-  "sta5": "rgb(128, 128, 0)", // olive
-  "school": "rgb(70, 153, 144)", // teal
-  "chi-ward": "rgb(0, 0, 117)", // navy
-  "chi-comm": "rgb(169, 169, 169)", // gray
-  "tribal": "rgb(255,0,255)", // magenta
-  "nyc": "rgb(0, 0, 117)", // navy
-  "nyc_assembly": "rgb(169, 169, 169)" // gray
-}
-var CHI_WARD_KEY = "179v2oeh";
-var CHI_COMM_KEY = "63nswxfc";
-var SCHOOL_DISTR_KEY = "1ezqvmlm";
-var STATES_USING_NEW_BG = ["az", "mi", "nv", "nj", "nm", "nc", "pa", "ut", "va", "wa"];
-
-// begin: may need to take these out
-var DATA_KEYS = {
-  "adm2" : "bgpfrxre",
-  "leg2" : "7otp57u9",
-  "leg3" : "bz8a18pt",
-  "leg4" : "2ugj6f9b",
-  "pos4" : "5lk8vta5",
-  "sta5" : "du2358fd"
-}
-
-var SOURCE_LAYERS = {
-  "adm2" : "mapbox-boundaries-adm2-v3_2-f-86tkt3",
-  "leg2" : "mapbox-boundaries-leg2-v3_2-f-91fx12",
-  "leg3" : "mapbox-boundaries-leg3-v3_2-f-aa0ue0",
-  "leg4" : "mapbox-boundaries-leg4-v3_2-f-7lbi4k",
-  "pos4" : "mapbox-boundaries-pos4-v3_2-f-b0zsxb",
-  "sta5" : "mapbox-boundaries-sta5-v3_2-f-5q18z9"
-}
-
-var DATASET_KEYS = {
-  "adm2" : "cknjahf5i1bfp2ds4rtdejmgy",
-  "leg2" : "cknj2c9vh1ca128pi8p04j4hf",
-  "leg3" : "cknjaimla0dyr20qk2ajlr82z",
-  "leg4" : "cknjakdne51z329pies0s4t8l",
-}
-// end
-
-var TRIBAL_BOUND_KEY = "6jhw01g1";
-var NYC_COUNCIL_KEY = "8igk12p1";
-var NYC_STATE_ASSEMBLY_KEY = "61wjirls";
-var PRECINCTS_KEY = "precincts_final";
-
-var STATES_USING_OLD_UNITS = ["il", "ok"];
-var STATES_WITHOUT_NEW_FILES = [];
-
-var SOURCE_LAYER_NAMES = {
-  "leg2" : "boundaries_legislative_2",
-  "leg3" : "boundaries_legislative_3",
-  "leg4" : "boundaries_legislative_4",
-  "adm2" : "boundaries_admin_2",
-  "pos4" : "boundaries_postal_4",
-  "sta5" : "boundaries_stats_5",
-  "school-districts" : "us_school_districts_points",
-  "tribal-boundaries" : "tl_2020_us_aiannh",
-  "chi-ward" : "chi_wards",
-  "chi-comm" : "chi_comm",
-  "nyc-city-council" : "nyc_council-08swp",
-  "nyc-state-assembly" : "nyc_state_assembly-5gr5zo"
-};
-
-var FILL_MAP = {
-  "leg2" : true,
-  "leg3" : true,
-  "leg4" : true,
-  "adm2" : true,
-  "pos4" : true,
-  "sta5" : false,
-  "school-districts" : false,
-  "tribal-boundaries" : false,
-  "chi-ward" : false,
-  "chi-comm" : false,
-  "nyc-city-council" : false,
-  "nyc-state-assembly" : false
-};
-
-var ELECTION_NAMES = {
+export const ELECTION_LABEL_BY_ID = {
   PRES12: "2012 President",
   SEN12: "2012 Senate",
   ASS12: "2012 State Assembly",
@@ -124,7 +25,6 @@ var ELECTION_NAMES = {
   AG16: "2016 Attorney General",
   ATG16: "2016 Attorney General",
   GOV16: "2016 Governor",
-  SOS16: "2016 Secretary of State",
   ASS16: "2016 State Assembly",
   StSEN16: "2016 State Senate",
   COM16: "2016 Comptroller",
@@ -150,7 +50,6 @@ var ELECTION_NAMES = {
   TRE18: "2018 Treasurer",
   StTRE18: "2018 Treasurer",
   LTG18: "2018 Lieutenant Governor",
-  HOR18: "2018 House",
   CLAB18: "2018 Commissioner of Labor",
   Corp18: "2018 Corporation Commissioner",
   Insur18: "2019 Insurance Commissioner",
@@ -164,7 +63,7 @@ var ELECTION_NAMES = {
   StHOR18: "2018 State House",
 };
 
-var STATE_ELECTIONS = {
+export const ELECTION_IDS_BY_STATE = {
   ak: ["GOV18", "USH18", "PRES16", "SEN16", "USH16", "USH14"],
   or: ["GOV18", "USH18", "AG16", "GOV16", "PRES16", "SEN16", "SOS16", "USH16"],
   hi: ["GOV18", "SEN18", "USH18", "PRES16", "SEN16", "USH16"],
@@ -193,11 +92,7 @@ var STATE_ELECTIONS = {
   vt: ["ATG16", "AUD16", "GOV16", "LTG16", "PRES16", "SEN16"],
 };
 
-var HAS_PRECINCTS = ["ak","or","ut","co","tx","ma","ri","ok","nv","az","mn","wa","mo","wi","ia",
-"ar","il","tn","mi","va","pa","nc","md","dc","vt", //"hi" is screwed up in terms of projections
-];
-
-var STATE_FILES = {
+export const PRECINCT_TILE_LAYER_NAME_BY_STATE = {
   ak: "alaska_precincts",
   or: "OR_precincts",
   hi: "HI_precincts",
@@ -225,32 +120,3 @@ var STATE_FILES = {
   dc: "DC_Gen_16_18",
   vt: "vt_2016",
 };
-
-var demLayersRef = [
-  "whi_alo",
-  "bla_alo",
-  "nat_alo",
-  "asi_alo",
-  "pci_alo",
-  "sor_alo",
-  "Htot"
-]
-
-var demLayersNHRef = [
-  "whi_alo",
-  "bla_alo",
-  "nat_alo",
-  "asi_alo",
-  "pci_alo",
-  "sor_alo",
-]
-
-var DEMLAYERS = {
-  "whi_alo": "White",
-  "bla_alo": "Black",
-  "nat_alo": "American Indian and Alaska Native",
-  "asi_alo": "Asian",
-  "pci_alo": "Native Hawaiian or Pacific Islander",
-  "sor_alo": "Some other race",
-  "Htot": "Hispanic",
-}

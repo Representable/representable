@@ -59,7 +59,7 @@ def make_geojson_for_state_map_page(request, entry):
     )
     gj = geojson.loads(map_geojson)
     gj = rewind(gj)
-    del gj["crs"]
+    gj.pop("crs", None)
     user_map = entry
     # iterate over block_groups or census_blocks in order to get array of IDs
     if user_map.block_groups.exists():

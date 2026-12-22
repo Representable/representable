@@ -38,10 +38,10 @@ from allauth.account.models import (
     EmailConfirmationHMAC,
 )
 from django.core.mail import EmailMessage
+from ..emails import primary_email_address
 from ..forms import (
     CommunityForm,
     DriveForm,
-    DeletionForm,
     OrganizationForm,
     AllowlistForm,
     MemberForm,
@@ -54,7 +54,6 @@ from ..models import (
     Drive,
     CommunityEntry,
     DriveToken,
-    Address,
     User,
 )
 from django.shortcuts import get_object_or_404
@@ -68,9 +67,6 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 
 from shapely.geometry import mapping
-import geojson
-import os
-import json
 import re
 import csv
 from state_abbrev import us_state_abbrev
@@ -476,104 +472,6 @@ class AllowListDelete(LoginRequiredMixin, OrgAdminRequiredMixin, View):
         return HttpResponseRedirect(url)
 
 
-class ReviewOrg(LoginRequiredMixin, OrgAdminRequiredMixin, TemplateView):
-    """
-    Page for organization to review submissions
-    """
-
-    template_name = "main/dashboard/partners/review.html"
-    form_class = DeletionForm
-    initial = {"key": "value"}
-
-    # https://www.agiliq.com/blog/2019/01/django-formview/
-    def get_initial(self):
-        initial = self.initial
-        if self.request.user.is_authenticated:
-            initial.update({"user": self.request.user})
-        return initial
-
-    def get_context_data(self, **kwargs):
-        form = self.form_class(initial=self.get_initial(), label_suffix="")
-
-        # the polygon coordinates
-        entryPolyDict = {}
-
-        # approved list of communities
-        approvedList = []
-
-        # list of addresses
-        streets = {}
-        cities = {}
-
-        if self.kwargs["drive"]:
-            query = CommunityEntry.objects.filter(
-                organization__pk=self.kwargs["pk"],
-                drive__slug=self.kwargs["drive"],
-            )
-        else:
-            query = CommunityEntry.objects.filter(
-                organization__pk=self.kwargs["pk"]
-            )
-
-        for obj in query:
-            for a in Address.objects.filter(entry=obj):
-                streets[obj.entry_ID] = a.street
-                cities[obj.entry_ID] = (
-                    a.city + ", " + a.state + " " + a.zipcode
-                )
-
-            if not obj.census_blocks_polygon:
-                s = "".join(obj.user_polygon.geojson)
-            else:
-                s = "".join(obj.census_blocks_polygon.geojson)
-            struct = geojson.loads(s)
-            entryPolyDict[obj.entry_ID] = struct.coordinates
-            if obj.admin_approved:
-                # this is for coloring the map properly
-                approvedList.append(obj.entry_ID)
-        context = {
-            "streets": streets,
-            "cities": cities,
-            "form": form,
-            "entries": json.dumps(entryPolyDict),
-            "approved": json.dumps(approvedList),
-            "communities": query,
-            "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-            "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
-        }
-        org = Organization.objects.get(slug=self.kwargs["slug"])
-        context["organization"] = org
-        context["state"] = org.states[0]
-        if self.kwargs["drive"]:
-            context["drive"] = get_object_or_404(
-                Drive, slug=self.kwargs["drive"]
-            ).name
-        return context
-
-    def post(self, request, *args, **kwargs):
-        form = self.form_class(request.POST, label_suffix="")
-
-        if form.is_valid():
-            query = CommunityEntry.objects.filter(
-                entry_ID=request.POST.get("c_id")
-            )
-            entry = query[0]
-            if (
-                "Approve" in request.POST
-            ):  # TODO need someone to review security
-                entry.admin_approved = True
-                entry.save()
-            elif "Unapprove" in request.POST:
-                entry.admin_approved = False
-                entry.save()
-            elif "Delete" in request.POST:
-                entry.delete()
-        context = (
-            self.get_context_data()
-        )  # TODO: Is there a problem with this?
-        return render(request, self.template_name, context)
-
-
 class DriveHome(
     LoginRequiredMixin, OrgAdminRequiredMixin, OrgDriveMixin, DetailView
 ):
@@ -609,9 +507,7 @@ class CreateDrive(LoginRequiredMixin, OrgAdminRequiredMixin, CreateView):
         if not EmailAddress.objects.filter(
             user=self.request.user, verified=True
         ).exists():
-            user_email_address = EmailAddress.objects.get(
-                user=self.request.user
-            )
+            user_email_address = primary_email_address(self.request.user)
             user_email_confirmation = EmailConfirmationHMAC(
                 email_address=user_email_address
             )

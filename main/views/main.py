@@ -30,7 +30,7 @@ from django.http import (
     JsonResponse,
     Http404,
 )
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import (
     TemplateView,
     ListView,
@@ -39,6 +39,12 @@ from django.views.generic import (
     DetailView,
 )
 from django.views import View
+from ..community_map_data import (
+    community_geometry,
+    community_summary,
+    listed_community,
+    map_settings,
+)
 from django.contrib.auth.mixins import (
     LoginRequiredMixin,
     UserPassesTestMixin,
@@ -50,18 +56,15 @@ from allauth.account.models import (
     EmailAddress,
     EmailConfirmationHMAC,
 )
-from django.core.mail import send_mail
-from django.core.mail import EmailMultiAlternatives
-from django.core.mail import EmailMessage
 
 from allauth.account.adapter import get_adapter
 from allauth.account.app_settings import ADAPTER
 from allauth.account.forms import LoginForm, SignupForm
 from allauth.account.views import LoginView, SignupView
 from django.forms import formset_factory
+from ..emails import primary_email_address
 from ..forms import (
     CommunityForm,
-    DeletionForm,
     AddressForm,
     RepresentableSignupForm,
     RepresentableLoginForm,
@@ -251,16 +254,6 @@ class Index(TemplateView):
 
     template_name = "main/index.html"
 
-    # Add extra context variables.
-    def get_context_data(self, **kwargs):
-        context = super(Index, self).get_context_data(
-            **kwargs,
-        )  # get the default context data
-
-        context["mapbox_key"] = os.environ.get("DISTR_MAPBOX_KEY")
-        context["hello"] = _("HELLO")
-        return context
-
 
 # ******************************************************************************#
 
@@ -361,143 +354,30 @@ class StatePage(TemplateView):
 
 # ******************************************************************************#
 class Review(LoginRequiredMixin, TemplateView):
-    template_name = "main/review.html"
-    form_class = DeletionForm
-    initial = {"key": "value"}
+    """The signed-in user's own communities, each of which they can delete."""
 
-    # https://www.agiliq.com/blog/2019/01/django-formview/
-    def get_initial(self):
-        initial = self.initial
-        if self.request.user.is_authenticated:
-            initial.update({"user": self.request.user})
-        return initial
+    template_name = "main/review.html"
 
     def get_context_data(self, **kwargs):
-        form = self.form_class(initial=self.get_initial(), label_suffix="")
-        # the polygon coordinates
-
-        user = self.request.user
-        approvedList = list()
-        # in this case, just get the ones we made
-        query = CommunityEntry.objects.filter(user=user)
-        comms = []
-        # the polygon coordinates
-        entryPolyDict = dict()
-        for obj in query:
-            if (
-                obj.census_blocks_polygon == ""
-                or obj.census_blocks_polygon is None
-                and obj.user_polygon
-            ):
-                s = "".join(obj.user_polygon.geojson)
-            elif obj.census_blocks_polygon:
-                s = "".join(obj.census_blocks_polygon.geojson)
-            else:
-                continue
-            comms.append(obj)
-            struct = geojson.loads(s)
-            entryPolyDict[obj.entry_ID] = struct.coordinates
-        context = {
-            "form": form,
-            "entry_poly_dict": json.dumps(entryPolyDict),
-            "approved": json.dumps(approvedList),
-            "communities": comms,
-            "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-            "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
+        own_communities = CommunityEntry.objects.filter(
+            user=self.request.user
+        ).select_related("organization", "drive")
+        summaries = [community_summary(community) for community in own_communities]
+        return {
+            "page_data": {
+                **map_settings(self.request),
+                "communities": [summary for summary in summaries if summary["geometry"]],
+                "was_already_deleted": kwargs.get("was_already_deleted", False),
+            },
         }
-        return context
 
     def post(self, request, *args, **kwargs):
-        form = self.form_class(request.POST, label_suffix="")
-        # delete entry if form is valid and entry belongs to current user
-        query_error = False
-        if form.is_valid():
-            query = CommunityEntry.objects.filter(user=self.request.user)
-            try:
-                entry = query.get(entry_ID=request.POST.get("c_id"))
-                entry.delete()
-            except Exception:
-                query_error = True
-        context = self.get_context_data()
-        context["query_error"] = query_error
+        # filtering by user is what stops anyone deleting another person's community
+        deleted_count, _deleted_by_model = CommunityEntry.objects.filter(
+            user=request.user, entry_ID=request.POST.get("c_id")
+        ).delete()
+        context = self.get_context_data(was_already_deleted=deleted_count == 0)
         return render(request, self.template_name, context)
-
-
-# async def getcommsforreview(query, client):
-#     comms = []
-#     entryPolyDict = dict()
-#     for obj in query:
-#         try:
-#             await getfroms3(
-#                 client, obj, obj.drive, obj.state, comms, entryPolyDict
-#             )
-#         except Exception:
-#             if (
-#                 obj.census_blocks_polygon == ""
-#                 or obj.census_blocks_polygon is None
-#                 and obj.user_polygon
-#             ):
-#                 s = "".join(obj.user_polygon.geojson)
-#             elif obj.census_blocks_polygon:
-#                 s = "".join(obj.census_blocks_polygon.geojson)
-#             else:
-#                 continue
-#             comms.append(obj)
-#             # add all the coordinates in the array
-#             # at this point all the elements of the array are coordinates of the polygons
-#             struct = geojson.loads(s)
-#             entryPolyDict[obj.entry_ID] = struct.coordinates
-#     return entryPolyDict, comms
-
-
-# async def getfroms3(client, obj, drive, state, comms, entryPolyDict):
-#     if drive:
-#         folder_name = drive
-#     elif not drive and obj.drive:
-#         folder_name = obj.drive.slug
-#     else:
-#         folder_name = state
-#     response = client.get_object(
-#         Bucket=os.environ.get("AWS_STORAGE_BUCKET_NAME"),
-#         Key=str(folder_name) + "/" + obj.entry_ID + ".geojson",
-#     )
-#     strobject = response["Body"].read().decode("utf-8")
-#     mapentry = geojson.loads(strobject)
-#     comm = CommunityEntry(
-#         entry_ID=obj.entry_ID,
-#         comm_activities=mapentry["properties"]["comm_activities"],
-#         entry_name=mapentry["properties"]["entry_name"],
-#         economic_interests=mapentry["properties"]["economic_interests"],
-#         other_considerations=mapentry["properties"]["other_considerations"],
-#         cultural_interests=mapentry["properties"]["cultural_interests"],
-#     )
-#     comm.drive = Drive(name=mapentry["properties"]["drive"])
-#     comm.organization = Organization(
-#         name=mapentry["properties"]["organization"]
-#     )
-#     comms.append(comm)
-#     entryPolyDict[obj.entry_ID] = mapentry["geometry"]["coordinates"]
-
-
-def SendPlainEmail(request):
-    # user_email_address = EmailAddress.objects.get(
-    #     user=self.request.user
-    # )
-    post_email = request.POST.get("message")
-    # user_email_address = "edwardtian2000@gmail.com"
-
-    email = EmailMessage(
-        "Your Representable Map",
-        "Congratulations! <br> You have mapped your community with Representable. <br> We have attached a copy of your map below.",
-        "no-reply@representable.org",
-        [post_email],
-    )
-    email.content_subtype = "html"
-    file = request.FILES["generatedpdf"]
-    email.attach(file.name, file.read(), file.content_type)
-
-    email.send()
-    return HttpResponse("Sent")
 
 
 class Submission(View):
@@ -575,27 +455,14 @@ class Submission(View):
                 state = user_map.state
                 folder_name = state
 
-        entryPolyDict = {}
-
-        if (
-            user_map.census_blocks_polygon == ""
-            or user_map.census_blocks_polygon is None
-            and user_map.user_polygon
-        ):
-            s = "".join(user_map.user_polygon.geojson)
-        elif user_map.census_blocks_polygon:
-            s = "".join(user_map.census_blocks_polygon.geojson)
-        else:
+        geometry = community_geometry(user_map)
+        if geometry is None:
             raise Http404
-        map_poly = geojson.loads(s)
-        entryPolyDict[m_uuid] = map_poly.coordinates
         comm = user_map
 
         # get user email address
         if self.request.user.is_authenticated:
-            user_email_address = EmailAddress.objects.get(
-                user=self.request.user
-            )
+            user_email_address = primary_email_address(self.request.user)
         else:
             user_email_address = ""
 
@@ -603,9 +470,6 @@ class Submission(View):
             "has_state": has_state,
             "state": state,
             "c": comm,
-            "entries": json.dumps(entryPolyDict),
-            "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-            "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
             "map_id": m_uuid,
             "email": user_email_address,
         }
@@ -668,6 +532,14 @@ class Submission(View):
             auth=self.request.user.is_authenticated,
         )
         context["show_form"] = show_form
+        context["page_data"] = {
+            **map_settings(request),
+            "entry_id": comm.entry_ID,
+            "geometry": geometry,
+            "population": comm.population,
+            "state_abbreviation": context["state"].lower(),
+            "is_thanks": context["is_thanks"],
+        }
         if show_form:
             context["form"] = SubmissionAddDrive()
             state = State.objects.filter(abbr=context["state"].upper())
@@ -730,7 +602,7 @@ def make_geojson(request, entry):
     )
     gj = geojson.loads(map_geojson)
     gj = rewind(gj)
-    del gj["crs"]
+    gj.pop("crs", None)
     user_map = entry
     # iterate over block_groups or census_blocks in order to get array of IDs
     if user_map.block_groups.exists():
@@ -783,7 +655,7 @@ def make_geojson_for_state_map_page(request, entry):
     )
     gj = geojson.loads(map_geojson)
     gj = rewind(gj)
-    del gj["crs"]
+    gj.pop("crs", None)
     user_map = entry
     # iterate over block_groups or census_blocks in order to get array of IDs
     if user_map.block_groups.exists():
@@ -885,95 +757,50 @@ class ExportView(TemplateView):
 
 
 class Map(TemplateView):
+    """Every public community in one state."""
+
     template_name = "main/map.html"
 
     def get(self, request, **kwargs):
-        state = self.kwargs["state"].lower()
-        if not state:
-            raise Http404
+        state_abbreviation = self.kwargs["state"].lower()
+        state = get_object_or_404(State, abbr=state_abbreviation.upper())
 
-        # the polygon coordinates
-        entryPolyDict = dict()
-        # the size of each polygon in number of block groups or census blocks
-        numBlock = dict()
-        numBG = dict()
-        try:
-            state_obj = State.objects.get(abbr=state.upper())
-        except:
-            raise Http404
-        query = (
-            state_obj.submissions.all()
-            .defer("census_blocks_polygon_array", "user_polygon")
-            .prefetch_related("organization", "drive")
+        # communities that fail the profanity check are not admin_approved
+        public_communities = (
+            state.submissions.filter(private=False, admin_approved=True)
+            .defer("census_blocks_polygon_array")
+            .select_related("organization", "drive")
+            .prefetch_related("tags", "census_blocks", "block_groups")
             .order_by("-created_at")
         )
-        # state map page --> drives in the state, entries without a drive but with a state
-        drives = []
-        authenticated = self.request.user.is_authenticated
-        # get the polygon from db and pass it on to html
-        for obj in query:
-            if obj.private or (not obj.admin_approved):
-                continue
-            if (
-                obj.census_blocks_polygon == ""
-                or obj.census_blocks_polygon is None
-                and obj.user_polygon
-            ):
-                s = "".join(obj.user_polygon.geojson)
-            elif obj.census_blocks_polygon:
-                s = "".join(obj.census_blocks_polygon.geojson)
-            else:
-                continue
-            drives.append(obj.drive)
+        communities = [listed_community(community) for community in public_communities]
 
-            # add all the coordinates in the array
-            # at this point all the elements of the array are coordinates of the polygons
-            struct = geojson.loads(s)
-            entryPolyDict[obj.entry_ID] = struct.coordinates
-
-            numBG[obj.entry_ID] = len(obj.block_groups.all())
-            numBlock[obj.entry_ID] = len(obj.census_blocks.all())
-
-            export_name = state_obj.name.replace(" ", "_") + "_communities"
-
-        comms_counter = query.filter(admin_approved=True, private=False).count()
-
-        context = {
-            "state": state,
-            "state_name": state_obj.name,
-            "communities": query,
-            "comms_counter": comms_counter,
-            "drives": drives,
-            "entries": json.dumps(entryPolyDict),
-            "numBlock": numBlock,
-            "numBG": numBG,
-            "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-            "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
-        }
-
-        # the most extreme points of the US -- checking if the lat and long are valid points to go to
-        # source: https://gist.github.com/graydon/11198540
-        # things get kinda flipped around because leaflet and mapbox reverse the order LngLat -> LatLng
-        left = -171.791110603
-        bottom = 18.91619
-        right = -66.96466
-        top = 71.3577635769
-        if "lat" in self.kwargs:
+        center_longitude = center_latitude = None
+        if "longitude" in self.kwargs:
+            # the most extreme points of the US
+            # source: https://gist.github.com/graydon/11198540
             try:
-                lat = float(self.kwargs["lat"])
-                lng = float(self.kwargs["lng"])
-                if left <= float(lat) <= right and bottom <= float(lng) <= top:
-                    context["centerLat"] = lat
-                    context["centerLng"] = lng
-                else:
-                    print("map page coordinates invalid")
-                    return redirect("/map/" + self.kwargs["state"])
+                center_longitude = float(self.kwargs["longitude"])
+                center_latitude = float(self.kwargs["latitude"])
             except ValueError:
-                print("map page coordinates are not floats")
-                return redirect("/map/" + self.kwargs["state"])
+                return redirect("main:map", state=self.kwargs["state"])
+            if not (-171.791110603 <= center_longitude <= -66.96466 and 18.91619 <= center_latitude <= 71.3577635769):
+                return redirect("main:map", state=self.kwargs["state"])
 
-        context["multi_export_link"] = f"/multiexport/{state}"
-        return render(request, self.template_name, context)
+        page_data = {
+            **map_settings(request),
+            "title": f"{state.name} {_('State Map')}",
+            "communities": [community for community in communities if community["geometry"]],
+            "state_abbreviation": state_abbreviation,
+            "center_longitude": center_longitude,
+            "center_latitude": center_latitude,
+            "is_signed_in": request.user.is_authenticated,
+            "login_url": f"{reverse('account_login')}?next={request.path}",
+            "multi_export_link": f"/multiexport/{state_abbreviation}",
+            "export_uses_selection": True,
+            "export_file_name": f"{state.name.replace(' ', '_')}_communities",
+        }
+        return render(request, self.template_name, {"page_data": page_data})
 
 # ******************************************************************************#
 
@@ -1014,7 +841,7 @@ def make_geojson_for_s3(entry):
     )
     gj = geojson.loads(map_geojson)
     gj = rewind(gj)
-    del gj["crs"]
+    gj.pop("crs", None)
     user_map = entry
     # # iterate over block_groups or census_blocks in order to get array of IDs
     # if user_map.block_groups.exists():
@@ -1208,6 +1035,8 @@ class EntryView(LoginRequiredMixin, View):
 
         def flagText(text):
             API_KEY = os.environ.get("PERSPECTIVE_API_KEY")
+            if not API_KEY and settings.SKIP_UNCONFIGURED_SERVICES:
+                return False
 
             client = discovery.build(
                 "commentanalyzer",
@@ -1243,36 +1072,43 @@ class EntryView(LoginRequiredMixin, View):
 
         comm_form.data._mutable = False
         if comm_form.is_valid():
-            recaptcha_response = request.POST.get("g-recaptcha-response")
-            url = "https://www.google.com/recaptcha/api/siteverify"
-            values = {
-                "secret": settings.RECAPTCHA_PRIVATE,
-                "response": recaptcha_response,
-            }
-            data = urllib.parse.urlencode(values)
-            data = data.encode("ascii")
-
-            req = urllib.request.Request(url, data)
-            gcontext = ssl.SSLContext()
-            response = urlopen(req, context=gcontext)
-            # response = urlopen(req)
-            result = json.load(response)
-            """ End reCAPTCHA validation """
-            if not result["success"]:
-                messages.add_message(
-                    request,
-                    messages.ERROR,
-                    "Invalid reCAPTCHA. Please try again.",
-                )
-                context = {
-                    "comm_form": comm_form,
-                    "addr_form": addr_form,
-                    "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-                    "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
+            if settings.CHECK_CAPTCHA_SUBMIT:
+                recaptcha_response = request.POST.get("g-recaptcha-response")
+                url = "https://www.google.com/recaptcha/api/siteverify"
+                values = {
+                    "secret": settings.RECAPTCHA_PRIVATE,
+                    "response": recaptcha_response,
                 }
-                return render(request, self.template_name, context)
+                data = urllib.parse.urlencode(values)
+                data = data.encode("ascii")
+
+                req = urllib.request.Request(url, data)
+                gcontext = ssl.SSLContext()
+                response = urlopen(req, context=gcontext)
+                # response = urlopen(req)
+                result = json.load(response)
+                """ End reCAPTCHA validation """
+                if not result["success"]:
+                    messages.add_message(
+                        request,
+                        messages.ERROR,
+                        "Invalid reCAPTCHA. Please try again.",
+                    )
+                    context = {
+                        "comm_form": comm_form,
+                        "addr_form": addr_form,
+                        "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
+                        "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
+                    "recaptcha_public": settings.RECAPTCHA_PUBLIC,
+                    "check_captcha": settings.CHECK_CAPTCHA_SUBMIT,
+                    }
+                    return render(request, self.template_name, context)
 
             entryForm = comm_form.save(commit=False)
+            # local development can run without AWS keys
+            upload_to_s3 = not settings.SKIP_UNCONFIGURED_SERVICES or bool(
+                os.environ.get("AWS_ACCESS_KEY_ID")
+            )
             s3 = boto3.resource(
                 "s3",
                 aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
@@ -1321,12 +1157,13 @@ class EntryView(LoginRequiredMixin, View):
                         entryForm.admin_approved = True
             gj = make_geojson_for_s3(entryForm)
 
-            s3.Bucket(os.environ.get("AWS_STORAGE_BUCKET_NAME")).put_object(
-                Body=str(gj),
-                Key=f"{folder_name}/{comm_form.data['entry_ID']}.geojson",
-                ServerSideEncryption="AES256",
-                StorageClass="STANDARD_IA",
-            )
+            if upload_to_s3:
+                s3.Bucket(os.environ.get("AWS_STORAGE_BUCKET_NAME")).put_object(
+                    Body=str(gj),
+                    Key=f"{folder_name}/{comm_form.data['entry_ID']}.geojson",
+                    ServerSideEncryption="AES256",
+                    StorageClass="STANDARD_IA",
+                )
 
             entryForm.save()
             comm_form.save_m2m()

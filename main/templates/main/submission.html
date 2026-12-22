@@ -1,48 +1,20 @@
 {% extends 'main/base.html' %}
-{% load leaflet_tags %}
 {% load static %}
 {% load representable_extras %}
 {% load i18n %}
 
 
 {% block head %}
-{% leaflet_js %}
-{% leaflet_css %}
-<!-- https://docs.mapbox.com/mapbox-gl-js/example/mapbox-gl-draw/ -->
-<!-- Mapbox GL JS -->
-<meta charset='utf-8' />
-<title>View Map</title>
-<meta name='viewport' content='initial-scale=1,maximum-scale=1,user-scalable=no' />
-<script src='https://api.tiles.mapbox.com/mapbox-gl-js/v0.53.1/mapbox-gl.js'></script>
-<link href='https://api.tiles.mapbox.com/mapbox-gl-js/v0.53.1/mapbox-gl.css' rel='stylesheet' />
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<!--  GeoCoder -->
-<meta name='robots' content='noindex, nofollow'>
+<title>{% trans "View Map" %}</title>
+<meta name="robots" content="noindex, nofollow">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/1.5.3/jspdf.debug.js" integrity="sha384-NaWTHo/8YCBYJ59830LTz/P4aQZK1sS0SneOgAvhsIl3zBu8r9RevNg5lHCHAuQ/" crossorigin="anonymous"></script>
-<script src='https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-geocoder/v2.1.0/mapbox-gl-geocoder.min.js'></script>
-<link rel='stylesheet' href='https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-geocoder/v2.1.0/mapbox-gl-geocoder.css' type='text/css' />
-<!-- Add css again to take precedence over mapbox css. -->
-<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css" integrity="sha384-MCw98/SFnGE8fJT3GXwEOngsV7Zt27NXFoaoApmYm81iuXoPkFOJwJ8ERdknLPMO" crossorigin="anonymous">
-<!--  Custom CSS -->
+<link rel="stylesheet" href="{% static 'main/dist/style.css' %}">
+<!-- Loaded again so that the site's styles override the map library's -->
 <link rel="stylesheet" href="{% static 'main/css/style.css' %}">
 {% endblock %}
 {% block content %}
 <div class="container-fluid w-100">
   <div class="row row-wide light-green-bg pb-5">
-    <div>
-      <script type="text/javascript">
-        let a = '{{ entries | escapejs}}';
-        var mapbox_user_name = "{{mapbox_user_name}}";
-        var state = '{{ state }}';
-        var is_thanks = '{{ is_thanks }}'
-        var comm_id = '{{ c.entry_ID }}'
-      </script>
-    </div>
-    {% if entries is None %}
-    <script>
-      alert('No map found with the given map_id.');
-    </script>
-    {% endif %}
     <div class="col-xl-5 col-wide text-center text-xl-right pt-3 pr-xl-5 mb-5">
       <div class="row w-md-75 d-inline-block m-0">
         <div class="card text-left border-0 w-100 rounded-lg mb-3 d-none d-xl-block">
@@ -107,7 +79,7 @@
                           <!-- Sections: -->
                           <!-- Activities -->
                           <div class="accordion" id="comm_activities_accordion">
-                              <button id="comm_activities_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#comm_activities_example" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                              <button id="comm_activities_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#comm_activities_example" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                                   <h5 class="survey-sect-title">{% trans "Community Activities and Services" %}<i class="fas fa-angle-down pl-3"></i></h5>
                               </button>
                               <div id="comm_activities_example" class="collapse" aria-labelledby="comm_activities_accordion" data-parent="#comm_activities_accordion">
@@ -126,7 +98,7 @@
 
                           <!-- Cultural -->
                           <div class="accordion" id="cultural_interests_accordion">
-                              <button id="cultural_interests_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#cultural_interests_example" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                              <button id="cultural_interests_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#cultural_interests_example" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                                   <h5 class="survey-sect-title">{% trans "Cultural or Historical Interests" %}<i class="fas fa-angle-down pl-3"></i></h5>
                               </button>
                               <div id="cultural_interests_example" class="collapse" aria-labelledby="cultural_interests_accordion" data-parent="#cultural_interests_accordion">
@@ -143,7 +115,7 @@
                           </div>
                           <!--  Economic -->
                           <div class="accordion" id="economic_interests_accordion">
-                              <button id="economic_interests_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#economic_interests_example" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                              <button id="economic_interests_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#economic_interests_example" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                                   <h5 class="survey-sect-title">{% trans "Economic or Environmental Interests" %}<i class="fas fa-angle-down pl-3"></i></h5>
                               </button>
                               <div id="economic_interests_example" class="collapse" aria-labelledby="economic_interests_accordion" data-parent="#economic_interests_accordion">
@@ -163,7 +135,7 @@
 
                           <!-- Other -->
                           <div class="accordion" id="other_interests_accordion">
-                              <button id="other_interests_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#other_interests_example" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                              <button id="other_interests_btn" class="btn btn-link text-left pl-0 no-underline-link" type="button" data-target="#other_interests_example" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                                   <h5 class="survey-sect-title">{% trans "Community Needs and Concerns" %}<i class="fas fa-angle-down pl-3"></i></h5>
                               </button>
                               <div id="other_interests_example" class="collapse" aria-labelledby="other_interests_accordion" data-parent="#other_interests_accordion">
@@ -234,7 +206,7 @@
             </div>
             <p id="copy-link-text" class="header-text small mt-4 mb-0">
               {% blocktrans trimmed %}
-              Or <a href="#" onclick="copyPageLink();event.preventDefault();">copy the link</a> to this page to share.
+              Or <a href="#" data-copy-page-link>copy the link</a> to this page to share.
               {% endblocktrans %}
             </p>
           </div>
@@ -273,7 +245,7 @@
 
             {% if c.comm_activities %}
             <div class="accordion map-info-item mt-4" id="mobile-map-activities-accordion">
-                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#mobile-map-activities-resp" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#mobile-map-activities-resp" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                     {% trans "Community Activities and Services" %}<i class="fas fa-angle-down pl-3 pr-5 pt-2 pb-2"></i>
                 </button>
                 <div id="mobile-map-activities-resp" class="collapse pl-3 pb-1" aria-labelledby="mobile-map-activities-accordion" data-parent="#mobile-map-activities-accordion">
@@ -285,7 +257,7 @@
             {% endif %}
             {% if c.cultural_interests %}
             <div class="accordion map-info-item mt-3" id="mobile-map-cultural-interests-accordion">
-                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#map-cultural-interests-resp" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#map-cultural-interests-resp" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                     {% trans "Cultural or Historical Interests" %}<i class="fas fa-angle-down pl-3 pr-5 pt-2 pb-2"></i>
                 </button>
                 <div id="mobile-map-cultural-interests-resp" class="collapse pl-3 pb-1" aria-labelledby="map_cultural_activities_accordion" data-parent="#mobile-map-cultural-interests-accordion">
@@ -297,7 +269,7 @@
             {% endif %}
             {% if c.economic_interests %}
             <div class="accordion map-info-item mt-3" id="economic-interests-accordion">
-                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#economic-interests-resp" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#economic-interests-resp" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                     {% trans "Economic or Environmental Interests" %}<i class="fas fa-angle-down pl-3 pr-5 pt-2 pb-2"></i>
                 </button>
                 <div id="economic-interests-resp" class="collapse pl-3 pb-1" aria-labelledby="economic-interests-accordion" data-parent="#economic-interests-accordion">
@@ -309,7 +281,7 @@
             {% endif %}
             {% if c.other_considerations %}
             <div class="accordion map-info-item mt-3 mb-3" id="mobile-map-other-interests-accordion">
-                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#mobile-map-other-interests-resp" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#mobile-map-other-interests-resp" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                     {% trans "Community Needs and Concerns" %}<i class="fas fa-angle-down pl-3 pr-5 pt-2 pb-2"></i>
                 </button>
                 <div id="mobile-map-other-interests-resp" class="collapse pl-3 pb-1" aria-labelledby="mobile-map-other-interests-accordion" data-parent="#mobile-map-other-interests-accordion">
@@ -321,7 +293,7 @@
             {% endif %}
             {% if c.drive and c.drive.custom_question and c.custom_response %}
             <div class="accordion map-info-item mt-3 mb-3" id="mobile-map-custom-accordion">
-                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#mobile-map-custom-resp" aria-expanded="false" aria-controls="collapseOne" onclick="toggleAngle(this)">
+                <button class="btn btn-link text-left comm-item-text pl-3 no-underline-link" type="button" data-target="#mobile-map-custom-resp" aria-expanded="false" aria-controls="collapseOne" data-toggle-answer>
                     <div class="text-wrap" style="white-space: normal">{{c.drive.custom_question}}<i class="fas fa-angle-down pl-3 pr-5 pt-2 pb-2"></i></div>
                 </button>
                 <div id="mobile-map-custom-resp" class="collapse pl-3 pb-1" aria-labelledby="mobile-map-custom-accordion" data-parent="#mobile-map-custom-accordion">
@@ -355,70 +327,7 @@
                 </div>
               </div>
             </div>
-            <div id="filter-row" class="row">
-              <div id="data-layer-card" class="col-12 col-lg-8 card border-0 rounded-lg p-0 d-none mr-2 mb-3 mr-xl-3">
-                <div class="card-body pb-0">
-                  <h5 class="card-title filter-header header-text pb-2"><strong>{% trans "Data Layers" %}<i class="fas fa-minus ml-2 filter-sign"></i></strong></h5>
-                  <div class="font-weight-light text-uppercase small" id="outline-menu"></div>
-                </div>
-              </div>
-
-              <div id="data-layer-col" class="col p-0 mb-3 filter-col mr-5 mr-md-2 mr-xl-5">
-                <div class="d-none d-md-block">
-                  <button id="data-layer-btn" class="btn filter-btn btn-lg rounded m-0 ws-normal w-100 px-2">{% trans "Data Layers" %} <i class="fas fa-plus ml-2 filter-sign"></i></button>
-                </div>
-                <div class="d-md-none">
-                  <button id="mobile-data-layer-btn" class="btn filter-btn rounded m-0 w-100">{% trans "Data Layers" %} <i class="fas fa-plus ml-2 filter-sign"></i></button>
-                </div>
-              </div>
-
-              <div id="election-card" class="col-12 col-lg-8 card border-0 rounded-lg p-0 d-none mr-2 mb-3 mr-xl-3">
-                <div class="card-body pb-0">
-                  <h5 class="card-title filter-header header-text pb-2"><strong>{% trans "Election Data" %}<i class="fas fa-minus ml-2 filter-sign"></i></strong></h5>
-                  <div class="font-weight-light text-uppercase small mb-3" id="election-menu">
-                    <div id="election-text"></div>
-                  </div>
-                </div>
-              </div>
-
-              <div id="election-col" class="col p-0 mb-3 filter-col mr-5 mr-md-2 mr-xl-5">
-                <div class="d-none d-md-block">
-                  <button id="election-btn" class="btn filter-btn btn-lg rounded m-0 ws-normal w-100 px-2">{% trans "Election Data" %} <i class="fas fa-plus ml-2 filter-sign"></i></button>
-                </div>
-                <div class="d-md-none">
-                  <button id="mobile-election-btn" class="btn filter-btn rounded m-0 w-100">{% trans "Election Data" %} <i class="fas fa-plus ml-2 filter-sign"></i></button>
-                </div>
-              </div>
-
-              <div id="demographics-card" class="col-12 col-lg-8 card border-0 rounded-lg p-0 d-none mr-2 mb-3">
-                <div class="card-body pb-0">
-                  <h5 class="card-title filter-header header-text pb-2"><strong>{% trans "Demographics" %}<i class="fas fa-minus ml-2 filter-sign"></i></strong></h5>
-                  <div class="font-weight-light  small mb-3" id="demographic-menu">
-                        <div class="text-uppercase">
-                        {% if c.population > 0 %}
-                        <b>Population:</b> {{ c.population }}
-                        <br>
-                        {% endif %}
-                         </div>
-                        <b>{% trans "Percentage of population by race (denoted by shading opacity):" %}</b>
-                  </div>
-                </div>
-              </div>
-              <div id="demographics-col" class="col p-0 mb-3 filter-col mr-md-2">
-                <div class="d-none d-md-block">
-                  <button id="demographics-btn" class="btn filter-btn btn-lg rounded m-0 ws-normal w-100 px-2">{% trans "Demographics" %} <i class="fas fa-plus ml-2 filter-sign"></i></button>
-                </div>
-                <div class="d-md-none">
-                  <button id="mobile-demographics-btn" class="btn filter-btn rounded m-0 w-100">{% trans "Demographics" %} <i class="fas fa-plus ml-2 filter-sign"></i></button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 border-0 text-left">
-            <div class="row vh-50">
-              <div id='map' class="map-visualization p-0">
-              </div>
-            </div>
+            <div id="submission-map-app"></div>
           </div>
           <div id="map-page-link-card" class="card text-left border-0 w-100 rounded-lg mt-3 mb-3 d-l-block">
             <div class="card-body">
@@ -448,7 +357,7 @@
                   <div class="row my-1">
                     <div class="col-lg-2"></div>
                     <div class="col-lg-8 text-center px-0">
-                      <p>{% trans "Your community is ready to be viewed and downloaded. You have " %}{% trans "received an email with your community as a PDF file." %}</p>
+                      <p>{% trans "Your community is ready to be viewed and downloaded." %}</p>
                       <h4 class="mb-lg-4">{% trans "Make an impact with your map." %}</h4>
                     </div>
                     <div class="col-lg-2"></div>
@@ -471,7 +380,7 @@
                       {% endif %}
                     </div>
                     <div class="col pl-0 pr-5">
-                      <div class="text-center"><a class="btn btn-outline-gray mx-2 my-1" target="_blank" data-dismiss="modal" role="button" onclick="copyPageLink();event.preventDefault();">{% trans "Copy Link" %}</a></div>
+                      <div class="text-center"><a class="btn btn-outline-gray mx-2 my-1" target="_blank" data-dismiss="modal" role="button" data-copy-page-link>{% trans "Copy Link" %}</a></div>
                     </div>
                   </div>
                   <div class="row p-4">
@@ -538,30 +447,10 @@
           {% endif %}
 {% endblock %}
 
-        {% block script %}
-        <!--  Has to be at the end after the HTML loads.-->
-        <script type="text/javascript">
-          mapboxgl.accessToken = "{{ mapbox_key }}";
-        </script>
-        <script type="text/javascript" src="{% static 'main/js/components/keys.js' %}"></script>
-        <script type="text/javascript" src="{% static 'main/feature-lookup-tables/feature-lookup-tables.js'%}"></script>
-        <script type="text/javascript" src="{% static 'main/feature-lookup-tables/state-codes.js'%}"></script>
-        <script type="text/javascript" src="{% static 'main/js/components/states.js' %}"></script>
-        <script type="text/javascript" src="{% static 'main/js/map-common.js' %}"></script>
-        <script type="text/javascript" src="{% static 'main/js/submission.js' %}"></script>
-
-        <script type="text/javascript">
-          // Track downloads
-          document.getElementById("geojson-download-mix").addEventListener("click", function() {
-              mixpanel.track("Downloaded community as GeoJSON");
-          });
-          document.getElementById("pdf-download-mix").addEventListener("click", function() {
-              mixpanel.track("Downloaded community as PDF");
-              console.log("downloaded pdf");
-          });
-          document.getElementById("csv-download-mix").addEventListener("click", function() {
-              mixpanel.track("Downloaded community as CSV");
-          });
-        </script>
-
-        {% endblock %}
+{% block script %}
+{{ page_data|json_script:"submission-data" }}
+<script src="{% static 'main/js/components/states.js' %}"></script>
+<script src="{% static 'main/feature-lookup-tables/feature-lookup-tables.js' %}"></script>
+<script src="{% static 'main/feature-lookup-tables/state-codes.js' %}"></script>
+<script type="module" src="{% static 'main/dist/submission.js' %}"></script>
+{% endblock %}

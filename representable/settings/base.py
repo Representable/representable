@@ -63,7 +63,6 @@ INSTALLED_APPS = [
     "django_extensions",
     "import_export",
     "main",
-    "leaflet",
     "widget_tweaks",
     "allauth",
     "allauth.account",
@@ -220,7 +219,6 @@ LANGUAGES = (
     ("es", _("Spanish")),
     ("hmn", _("Hmong")),
     ("ar", _("Arabic")),
-    ("fr", _("French")),
 )
 
 LANGUAGE_CODE = "en-us"
@@ -270,6 +268,10 @@ if os.environ.get("REDIS_URL"):
 
 # Recaptcha form submit check (not the same as verification)
 CHECK_CAPTCHA_SUBMIT = True
+
+# When True, saving a community skips the S3 upload and the Perspective text
+# check if their keys are not set. Only dev.py turns this on.
+SKIP_UNCONFIGURED_SERVICES = False
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6242880
 

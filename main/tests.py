@@ -17,11 +17,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 #
-from django.test import TestCase, Client
+import os
+from unittest import mock
+
+from django.test import TestCase, Client, override_settings
 from main.forms import CommunityForm
 from main.views import EntryView
 from django.contrib.auth import get_user_model
-from main.models import State
+from main.models import State, Organization, Membership
+from django.core import mail
 
 class UserTest(TestCase):
     """
@@ -100,3 +104,56 @@ class UserTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("login_error", response.context)
+
+    def test_create_drive_page_for_user_without_email_address(self):
+        """Accounts made with createsuperuser have no EmailAddress row."""
+        user = get_user_model().objects.create_superuser(
+            "admin", "admin@test.com", "password"
+        )
+        org = Organization.objects.create(name="Org", states=["NJ"])
+        Membership.objects.create(member=user, organization=org, is_org_admin=True)
+        self.client.force_login(user)
+
+        response = self.client.get(f"/dashboard/partners/{org.slug}-{org.pk}/drives/create/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(user.emailaddress_set.get().email, "admin@test.com")
+        self.assertEqual(len(mail.outbox), 1)
+
+
+@override_settings(CHECK_CAPTCHA_SUBMIT=False, SKIP_UNCONFIGURED_SERVICES=True)
+class LocalSubmissionTest(TestCase):
+    """Submitting a community without AWS, Perspective or reCAPTCHA keys."""
+
+    @mock.patch.dict(os.environ, {"AUDIT_SECRET": "test"})
+    def test_submission_redirects_to_the_new_community(self):
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "PERSPECTIVE_API_KEY"):
+            os.environ.pop(key, None)  # patch.dict restores these
+        State.objects.create(name="Michigan", abbr="MI")
+        user = get_user_model().objects.create_user("jane", "jane@test.com", "pw")
+        self.client.force_login(user)
+        polygon = "SRID=4326;POLYGON((-84 42,-84 43,-83 43,-83 42,-84 42))"
+
+        response = self.client.post(
+            "/entry/mi/",
+            {
+                "user": user.pk,
+                "entry_ID": "11111111-1111-1111-1111-111111111111",
+                "entry_name": "My community",
+                "user_name": "Jane",
+                "cultural_interests": "Parks",
+                "economic_interests": "",
+                "comm_activities": "",
+                "other_considerations": "",
+                "block_groups": "260000000001",
+                "census_blocks": "",
+                "census_blocks_polygon": polygon,
+                "census_blocks_polygon_array": polygon,
+                "population": 100,
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            "/submission/thanks/11111111-1111-1111-1111-111111111111/mi",
+        )

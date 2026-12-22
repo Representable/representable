@@ -9,7 +9,6 @@ dependencies = [
     "django-ckeditor==6.7.4",
     "django-extensions==4.1",
     "django-import-export==4.4.8",
-    "django-leaflet==0.34.0",
     "django-phone-field==1.8.1",  # only imported by old migrations
     "django-storages==1.14.6",
     "django-taggit==7.0.0",

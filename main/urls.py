@@ -169,7 +169,7 @@ urlpatterns = [
         name="partner_page",
     ),
     path("map/<state>/", views.main.Map.as_view(), name="map"),
-    path("map/<state>/<lat>/<lng>", views.main.Map.as_view(), name="map"),
+    path("map/<state>/<longitude>/<latitude>", views.main.Map.as_view(), name="map"),
     path(
         "map/p/<slug:slug>/",
         views.partners.PartnerMap.as_view(),

@@ -28,14 +28,16 @@ from django.contrib.gis.geos import GEOSGeometry, MultiPolygon, Polygon
 
 # from django.contrib.gis.geos import GEOSGeometry
 import json
-import os
 import geojson
 from django.shortcuts import get_object_or_404
 from geojson_rewind import rewind
 from django.core.serializers import serialize
-from django.http import HttpResponse, HttpResponseRedirect, Http404
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
-from django.urls import reverse_lazy
+from django.templatetags.static import static
+from django.urls import reverse, reverse_lazy
+
+from ..community_map_data import listed_community, map_settings
 
 from .main import make_geojson
 
@@ -59,217 +61,66 @@ class WelcomeView(TemplateView):
 
 
 class PartnerMap(TemplateView):
+    """The communities submitted to one organization, or to one of its drives."""
+
     template_name = "main/partners/map.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-
-        # the polygon coordinates
-        entryPolyDict = dict()
-        # the size of each polygon in number of block groups or census blocks
-        numBlock = dict()
-        numBG = dict()
-
-        # get the org to which this map belongs
-        try:
-            org = Organization.objects.get(slug=self.kwargs["slug"])
-        except:
-            raise Http404
-
-        # get the user
+        organization = get_object_or_404(Organization, slug=self.kwargs["slug"])
+        drive_slug = self.kwargs["drive"]
+        drive = get_object_or_404(Drive, slug=drive_slug) if drive_slug else None
         user = self.request.user
+        is_organization_admin = user.is_authenticated and user.is_org_admin(organization.id)
 
-        # is the user an admin of this map's org? default is false
-        is_admin = False
-        if user.is_authenticated:
-            is_admin = user.is_org_admin(org.id)
+        submissions = (drive or organization).submissions.all()
+        if not is_organization_admin:
+            submissions = submissions.filter(admin_approved=True)
+        submissions = (
+            submissions.defer("census_blocks_polygon_array")
+            .select_related("organization", "drive", "user")
+            .prefetch_related("tags", "census_blocks", "block_groups")
+            .order_by("-created_at")
+        )
 
-        # get the polygon from db and pass it on to html
-        if self.kwargs["drive"]:
-            try:
-                drive = Drive.objects.get(slug=self.kwargs["drive"])
-            except:
-                raise Http404
-            query = drive.submissions.all().defer(
-                "census_blocks_polygon_array", "user_polygon",
-            ).prefetch_related("organization").order_by("-created_at")
-
-        else:
-            drive = None
-            query = org.submissions.all().defer(
-                "census_blocks_polygon_array", "user_polygon"
-            ).prefetch_related("drive").order_by("-created_at")
-
-        # address information if admin/user drew the comms
-        streets = {}
-        cities = {}
-        for obj in query:
-            if not is_admin and not obj.admin_approved:
+        communities = []
+        for submission in submissions:
+            community = listed_community(submission)
+            if not community["geometry"]:
                 continue
-            if not obj.census_blocks_polygon and obj.user_polygon:
-                s = "".join(obj.user_polygon.geojson)
-            elif obj.census_blocks_polygon:
-                s = "".join(obj.census_blocks_polygon.geojson)
-            else:
-                continue
-            if is_admin:
-                if not obj.user_name:
-                    obj.user_name = obj.user.username
-            else:
-                if obj.user_name:
-                    obj.user_name = ""
+            community.update(
+                report_id=submission.id,
+                # only shown in the list when the page is not already about one drive
+                drive_name="" if drive else community["drive_name"],
+                organization_name="",
+                is_hidden=not submission.admin_approved,
+                is_private=submission.private,
+                author_name=(submission.user_name or submission.user.username) if is_organization_admin else "",
+            )
+            communities.append(community)
 
-            struct = geojson.loads(s)
-            entryPolyDict[obj.entry_ID] = struct.coordinates
-
-            numBG[obj.entry_ID] = len(obj.block_groups.all())
-            numBlock[obj.entry_ID] = len(obj.census_blocks.all())
-
-            # if is_admin:
-            #     for a in Address.objects.filter(entry=obj):
-            #         streets[obj.entry_ID] = a.street
-            #         cities[obj.entry_ID] = (
-            #             a.city + ", " + a.state + " " + a.zipcode
-            #         )
-
-        if (self.request.user.is_authenticated and self.request.user.is_org_admin(org.id)):
-            comms_counter = query.count()
-            print(comms_counter)
-        else:
-            comms_counter = query.filter(admin_approved=True).count()
-            print("not admin or authenticated")
-            print(comms_counter)
-
-        context = {
-            "streets": streets,
-            "cities": cities,
-            "communities": query,
-            "comms_counter": comms_counter,
-            "entries": json.dumps(entryPolyDict),
-            "numBlock": numBlock,
-            "numBG": numBG,
-            "mapbox_key": os.environ.get("DISTR_MAPBOX_KEY"),
-            "mapbox_user_name": os.environ.get("MAPBOX_USER_NAME"),
+        export_scope = f"drive/{drive.slug}" if drive else f"org/{organization.slug}"
+        context["page_data"] = {
+            **map_settings(self.request),
+            "title": organization.name,
+            "drive_name": drive.name if drive else "",
+            "verified_badge_url": static("img/verified.svg") if organization.verified else "",
+            "communities": communities,
+            "state_abbreviation": (drive.state if drive else organization.states[0]).lower(),
+            "center_longitude": None,
+            "center_latitude": None,
+            "is_signed_in": user.is_authenticated,
+            "login_url": f"{reverse('account_login')}?next={self.request.path}",
+            "multi_export_link": f"/multiexport/{export_scope}",
+            "export_uses_selection": False,
+            "report": {
+                "organization_slug": organization.slug,
+                "drive_slug": drive_slug,
+                "hides_community": is_organization_admin,
+                "reporter_email": user.email if user.is_authenticated else "",
+            },
         }
-        context["organization"] = org
-        context["state"] = org.states[0].lower()
-        if user.is_authenticated:
-            email = {
-                "exists": True,
-                "value": self.request.user.email,
-            }
-        else:
-            email = {
-                "exists": False,
-                "value": None,
-            }
-        context["email"] = email
-        if not self.kwargs["drive"]:
-            context["multi_export_link"] = (
-                "/multiexport/org/" + self.kwargs["slug"]
-            )
-
-        if self.kwargs["drive"]:
-            map_drive = get_object_or_404(Drive, slug=self.kwargs["drive"])
-            context["drive"] = map_drive.name
-            context["state"] = map_drive.state.lower()
-            context["multi_export_link"] = (
-                "/multiexport/drive/" + self.kwargs["drive"]
-            )
-            context["drive_slug"] = self.kwargs["drive"]
-        if self.request.user.is_authenticated:
-            context["is_org_admin"] = self.request.user.is_org_admin(org.id)
         return context
-
-
-# async def getcomms(query, client, is_admin, drive):
-#     comms = []
-#     entryPolyDict = dict()
-#     streets = {}
-#     cities = {}
-#     tasks = []
-#     async with aioboto3.client(
-#             "s3",
-#             aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
-#             aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),) as client:
-#         for obj in query:
-#             tasks.append(insideloop(obj, client, is_admin, drive))
-
-#         results = await asyncio.gather(*tasks)
-#         for item in results:
-#             comms.append(item[0])
-#             entryPolyDict[item[0].entry_ID] = item[1]
-#             if item[2] and item[3]:
-#                 streets[item[0].entry_ID] = item[2]
-#                 cities[item[0].entry_ID] = item[3]
-
-#     return entryPolyDict, comms, streets, cities
-
-# async def insideloop(obj, client, is_admin, drive):
-#     try:
-#         comm, coords = await getfroms3(
-#             client, obj, drive, obj.state, is_admin
-#         )
-#     except Exception:
-#         if not obj.census_blocks_polygon and obj.user_polygon:
-#             s = "".join(obj.user_polygon.geojson)
-#         elif obj.census_blocks_polygon:
-#             s = "".join(obj.census_blocks_polygon.geojson)
-#         else:
-#             return None
-#         if is_admin:
-#             if not obj.user_name:
-#                 obj.user_name = obj.user.username
-#         else:
-#             if obj.user_name:
-#                 obj.user_name = ""
-
-#         struct = geojson.loads(s)
-#         coords = struct.coordinates
-
-#     print("requests finished at time %s" % time.time())
-#     street = None
-#     city = None
-#     if is_admin:
-#         for a in Address.objects.filter(entry=obj):
-#             street = a.street
-#             city = a.city + ", " + a.state + " " + a.zipcode
-#     return obj, coords, street, city
-
-
-# async def getfroms3(client, obj, drive, state, is_admin):
-#     print("request made at time %s" % time.time())
-#     if drive:
-#         folder_name = drive.slug
-#     elif not drive and obj.drive:
-#         folder_name = obj.drive.slug
-#     else:
-#         folder_name = state
-#     response = await client.get_object(
-#         Bucket=os.environ.get("AWS_STORAGE_BUCKET_NAME"),
-#         Key=str(folder_name) + "/" + obj.entry_ID + ".geojson",
-#     )
-#     strobj = await response["Body"].read()
-#     strobject = strobj.decode("utf-8")
-#     mapentry = geojson.loads(strobject)
-#     comm = CommunityEntry(
-#         entry_ID=obj.entry_ID,
-#         comm_activities=mapentry["properties"]["comm_activities"],
-#         entry_name=mapentry["properties"]["entry_name"],
-#         economic_interests=mapentry["properties"]["economic_interests"],
-#         other_considerations=mapentry["properties"]["other_considerations"],
-#         cultural_interests=mapentry["properties"]["cultural_interests"],
-#     )
-#     comm.drive = Drive(name=mapentry["properties"]["drive"])
-#     comm.organization = Organization(
-#         name=mapentry["properties"]["organization"]
-#     )
-#     if is_admin:
-#         if obj.user_name:
-#             comm.user_name = obj.user_name
-#         else:
-#             obj.user.username
-#     return comm, mapentry["geometry"]["coordinates"]
 
 
 # ******************************************************************************#

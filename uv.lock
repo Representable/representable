@@ -307,18 +307,6 @@ wheels = [
 ]
 
 [[package]]
-name = "django-leaflet"
-version = "0.34.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/00/d5/6834b008016d93b38994ed79d588fa8092368eafbca726384bf5f27f8ba0/django_leaflet-0.34.0.tar.gz", hash = "sha256:8336e72a7bbff0b363054982f02ac1d7a3bcb2b2fa4bca326014dddeaeb7c515", size = 562474, upload-time = "2026-08-17T08:40:23.438Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/5f/80737f1508b35c76b45d5e7c190f94664d1abf9789b0ce99526e25fd154b/django_leaflet-0.34.0-py3-none-any.whl", hash = "sha256:367f74c63709c1b466b740e0e7bd50cdc0d76f08cab2d6566af1559818d79cc2", size = 577241, upload-time = "2026-08-17T08:40:21.808Z" },
-]
-
-[[package]]
 name = "django-phone-field"
 version = "1.8.1"
 source = { registry = "https://pypi.org/simple" }
@@ -773,7 +761,6 @@ dependencies = [
     { name = "django-ckeditor" },
     { name = "django-extensions" },
     { name = "django-import-export" },
-    { name = "django-leaflet" },
     { name = "django-phone-field" },
     { name = "django-storages" },
     { name = "django-taggit" },
@@ -802,7 +789,6 @@ requires-dist = [
     { name = "django-ckeditor", specifier = "==6.7.4" },
     { name = "django-extensions", specifier = "==4.1" },
     { name = "django-import-export", specifier = "==4.4.8" },
-    { name = "django-leaflet", specifier = "==0.34.0" },
     { name = "django-phone-field", specifier = "==1.8.1" },
     { name = "django-storages", specifier = "==1.14.6" },
     { name = "django-taggit", specifier = "==7.0.0" },

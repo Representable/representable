@@ -46,5 +46,4 @@ urlpatterns = [
     path("accounts/", include("allauth.urls")),
     path('accounts/', include('allauth.socialaccount.urls')),
     path("i18n/", include("django.conf.urls.i18n")),
-    path("send_mail_plain", main.SendPlainEmail, name="plain_email"),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
