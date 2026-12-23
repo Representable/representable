@@ -20,7 +20,7 @@ export function useReferenceLayers(getMap, { stateAbbreviation, mapboxAccountNam
     elections: listElections(stateAbbreviation),
     demographics: listDemographics(stateAbbreviation),
     selection,
-    addToMap: () => addReferenceLayers(getMap(), { stateAbbreviation, mapboxAccountName }),
+    addToMap: () => addReferenceLayers(getMap(), { stateAbbreviation, mapboxAccountName, selection }),
     selectBoundaryLayer(layerId) {
       selection.boundaryLayerId = layerId;
       showOnlyBoundaryLayer(getMap(), boundaryLayers.map((layer) => layer.id), layerId);

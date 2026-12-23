@@ -1,0 +1,80 @@
+/* The popup of district names and numbers that follows the pointer. */
+.data-tooltip {
+  pointer-events: none;
+  z-index: 2;
+}
+
+.data-tooltip .maplibregl-popup-content {
+  min-width: 12rem;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  font-family: europa, sans-serif;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #1e293b;
+}
+
+.data-tooltip section {
+  padding: 0.625rem 0.75rem;
+}
+
+.data-tooltip section + section {
+  border-top: 1px solid #e2e8f0;
+}
+
+.data-tooltip h6 {
+  margin: 0 0 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* a district's name stands alone, so it reads as the popup's heading */
+.data-tooltip h6:only-child {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #1e293b;
+}
+
+.data-tooltip-value {
+  margin-inline-end: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-tooltip-caption {
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-tooltip-bar {
+  display: flex;
+  height: 6px;
+  margin: 0.375rem 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #e2e8f0;
+}
+
+.data-tooltip-party {
+  display: grid;
+  grid-template-columns: auto 1fr auto 3.5rem;
+  align-items: center;
+  column-gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-tooltip-party i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.data-tooltip-party small {
+  font-size: 0.75rem;
+  color: #64748b;
+  text-align: end;
+}

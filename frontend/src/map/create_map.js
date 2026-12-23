@@ -15,6 +15,12 @@ export { maplibregl };
 
 const CENTER_OF_UNITED_STATES = [-96.7026, 40.8136];
 
+// The newest classic Mapbox styles. Mapbox Standard only renders in Mapbox GL JS, not MapLibre.
+export const LIGHT_BASEMAP_URL = "mapbox://styles/mapbox/light-v11";
+
+export const COMMUNITY_FILL_COLOR = "#14a098";
+export const COMMUNITY_OUTLINE_COLOR = "#0b6e69";
+
 /** Creates a MapLibre map that renders a style hosted on Mapbox. */
 export function createMapboxStyledMap({ container, mapboxStyleUrl, accessToken, ...mapOptions }) {
   if (!accessToken) throw new Error("A Mapbox access token is required to load map tiles");

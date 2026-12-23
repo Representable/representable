@@ -17,6 +17,8 @@ export const i18n = createI18n({
   locale: language in messages ? language : "en",
   fallbackLocale: "en",
   messages,
+  // some messages in our own locale files carry inline markup, drawn with v-html
+  warnHtmlMessage: false,
   // untranslated messages are expected while locales are incomplete
   missingWarn: false,
   fallbackWarn: false,

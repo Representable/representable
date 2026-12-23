@@ -1,0 +1,25 @@
+/*
+ * Text defaults that Bootstrap used to give every page. This is the lowest
+ * cascade layer, so any Vuetify class or site rule overrides it.
+ */
+@layer site-text-defaults {
+  :root {
+    --v-font-body: europa, sans-serif;
+    --v-font-heading: europa, sans-serif;
+  }
+
+  p {
+    margin-block: 0 1rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: inherit;
+    line-height: 1.2;
+    margin-block: 0 0.5rem;
+  }
+}

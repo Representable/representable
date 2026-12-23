@@ -4,9 +4,10 @@ import vue from "@vitejs/plugin-vue";
 
 const pageEntry = (fileName) => resolve(import.meta.dirname, "frontend/src/pages", fileName);
 
-// Builds one script per Django page into main/static/main/dist, which collectstatic picks up
+// Builds the Vue app, and the navbar/footer into main/static/main/dist, which collectstatic picks up
 export default defineConfig({
-  plugins: [vue()],
+  // "/static/..." addresses in templates are served by Django, so leave them alone
+  plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
   base: "./",
   build: {
     outDir: "main/static/main/dist",
@@ -14,10 +15,8 @@ export default defineConfig({
     cssCodeSplit: false,
     rollupOptions: {
       input: {
-        community_map: pageEntry("community_map.js"),
-        my_communities: pageEntry("my_communities.js"),
-        submission: pageEntry("submission.js"),
-        entry_form_map: pageEntry("entry_form_map.js"),
+        site: pageEntry("site.js"),
+        app: pageEntry("app.js"),
       },
       output: {
         entryFileNames: "[name].js",

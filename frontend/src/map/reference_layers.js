@@ -4,14 +4,38 @@
  * ADM2, LEG2, LEG3, LEG4, POS4 and STATE_ANSI are lookup tables loaded by the
  * Django template as classic scripts.
  */
+import { i18n } from "../i18n/index.js";
 import { maplibregl, findFirstLabelLayerId } from "./create_map.js";
+import "./data_tooltip.css";
 import {
   ELECTION_IDS_BY_STATE,
   ELECTION_LABEL_BY_ID,
   PRECINCT_TILE_LAYER_NAME_BY_STATE,
 } from "./election_catalog.js";
 
-const OUTLINE_COLOR = "rgba(106,137,204,0.7)";
+// dark and neutral, so district lines read over both choropleths
+const BOUNDARY_COLOR = "#334155";
+const UPLOADED_PLAN_COLOR = "#d9480f";
+const BOUNDARY_LINE_PAINT = {
+  "line-color": BOUNDARY_COLOR,
+  "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 8, 1.4, 12, 2.5],
+  "line-opacity": 0.85,
+};
+// borders between blocks or precincts only appear once zoomed in; from further out they hide the shading
+export const CHOROPLETH_OPACITY = 0.72;
+// [share of population, color]; closer steps at the low end, where most groups' shares fall
+export const DEMOGRAPHIC_RAMP = [
+  [0, "#f5f3fa"], [0.05, "#e0dcef"], [0.15, "#c3bedf"], [0.3, "#a29bca"], [0.55, "#7a68ae"], [1, "#3f1680"],
+];
+// [Democratic share of the two-party vote, color], colorblind-safe red to blue
+export const ELECTION_RAMP = [
+  [0.2, "#b2182b"], [0.35, "#e0705a"], [0.45, "#f7b799"], [0.5, "#f7f7f7"],
+  [0.55, "#a7cfe4"], [0.65, "#4f9bc7"], [0.8, "#2166ac"],
+];
+const CHOROPLETH_PAINT = {
+  "fill-outline-color": ["interpolate", ["linear"], ["zoom"], 9, "rgba(255,255,255,0)", 12, "rgba(255,255,255,0.7)"],
+  "fill-opacity": CHOROPLETH_OPACITY,
+};
 const PRECINCT_SOURCE_ID = "smaller_combined_precincts";
 const PRECINCT_SHADING_LAYER_ID = "precinct-election-shading";
 const DEMOGRAPHIC_SHADING_LAYER_ID = "census-demographic-shading";
@@ -85,7 +109,7 @@ export function listDemographics(stateAbbreviation) {
 }
 
 /** Adds every reference source and layer, hidden until the visitor switches it on. */
-export function addReferenceLayers(map, { stateAbbreviation, mapboxAccountName }) {
+export function addReferenceLayers(map, { stateAbbreviation, mapboxAccountName, selection }) {
   const hidden = { visibility: "none" };
   const censusBlockTilesetName = `${stateAbbreviation}block20`;
   map.addSource(censusBlockTilesetName, { type: "vector", url: `mapbox://${mapboxAccountName}.${censusBlockTilesetName}` });
@@ -96,13 +120,13 @@ export function addReferenceLayers(map, { stateAbbreviation, mapboxAccountName }
       source: censusBlockTilesetName,
       "source-layer": censusBlockTilesetName,
       layout: hidden,
-      paint: { "fill-outline-color": "rgb(0,0,0)", "fill-opacity": 0.35 },
+      paint: CHOROPLETH_PAINT,
     },
     findFirstLabelLayerId(map)
   );
 
-  const hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
-  for (const boundaryLayer of listBoundaryLayers(stateAbbreviation, mapboxAccountName)) {
+  const boundaryLayers = listBoundaryLayers(stateAbbreviation, mapboxAccountName);
+  for (const boundaryLayer of boundaryLayers) {
     const { id, sourceLayer, tilesetUrl, describeFeature } = boundaryLayer;
     map.addSource(id, { type: "vector", url: tilesetUrl });
     map.addLayer({
@@ -111,25 +135,132 @@ export function addReferenceLayers(map, { stateAbbreviation, mapboxAccountName }
       source: id,
       "source-layer": sourceLayer,
       layout: hidden,
-      paint: { "line-color": OUTLINE_COLOR, "line-width": 3 },
-    });
-    if (describeFeature) addHoverHighlight(map, hoverPopup, boundaryLayer);
+      paint: BOUNDARY_LINE_PAINT,
+    }, findFirstLabelLayerId(map));
+    if (describeFeature) addHoverHighlight(map, boundaryLayer);
   }
 
   if (stateAbbreviation in PRECINCT_TILE_LAYER_NAME_BY_STATE) {
-    map.addLayer({
-      id: PRECINCT_SHADING_LAYER_ID,
-      type: "fill",
-      source: PRECINCT_SOURCE_ID,
-      "source-layer": PRECINCT_SOURCE_ID,
-      layout: hidden,
-      paint: { "fill-outline-color": "rgb(0,0,0)", "fill-opacity": 0.35 },
-    });
+    map.addLayer(
+      {
+        id: PRECINCT_SHADING_LAYER_ID,
+        type: "fill",
+        source: PRECINCT_SOURCE_ID,
+        "source-layer": PRECINCT_SOURCE_ID,
+        layout: hidden,
+        paint: CHOROPLETH_PAINT,
+      },
+      // under every district line
+      `${boundaryLayers[0].id}-lines`
+    );
   }
+
+  addDataTooltip(map, { stateAbbreviation, boundaryLayers, selection });
 }
 
-/** Highlights the district under the pointer and names it in a popup. */
-function addHoverHighlight(map, hoverPopup, { id, sourceLayer, describeFeature }) {
+/** Adds a child element; textContent keeps tile data from being read as HTML. */
+function append(parent, tagName, text = "") {
+  const element = parent.appendChild(document.createElement(tagName));
+  element.textContent = text;
+  return element;
+}
+
+/**
+ * One popup for everything switched on under the pointer: the district's name,
+ * then the numbers behind each choropleth. Tapping shows it on touch screens.
+ */
+function addDataTooltip(map, { stateAbbreviation, boundaryLayers, selection }) {
+  const popup = new maplibregl.Popup({
+    closeButton: false,
+    closeOnClick: false,
+    offset: 14,
+    className: "data-tooltip",
+  });
+  const demographics = listDemographics(stateAbbreviation);
+  const elections = listElections(stateAbbreviation);
+  const { t, locale } = i18n.global;
+  const count = (value) => value.toLocaleString(locale.value);
+  const percent = (value) => value.toLocaleString(locale.value, { style: "percent", maximumFractionDigits: 1 });
+
+  function rowsAt(point) {
+    const featureIn = (layerId) =>
+      map.getLayer(layerId) ? map.queryRenderedFeatures(point, { layers: [layerId] })[0] : undefined;
+    const rows = [];
+
+    const boundaryLayer = boundaryLayers.find((layer) => layer.id === selection.boundaryLayerId);
+    const district = boundaryLayer?.describeFeature && featureIn(`${boundaryLayer.id}-fills`);
+    if (district?.id !== undefined) rows.push({ title: boundaryLayer.describeFeature(district.id) });
+
+    const block = selection.demographicId !== null && featureIn(DEMOGRAPHIC_SHADING_LAYER_ID);
+    if (block) {
+      const total = Number(block.properties.tot);
+      const group = Number(block.properties[selection.demographicId]);
+      rows.push({
+        title: demographics.find((option) => option.id === selection.demographicId).label,
+        ...(total > 0
+          ? {
+              value: percent(group / total),
+              caption: `${count(group)} / ${count(total)}`,
+              bar: [{ share: group / total, color: DEMOGRAPHIC_RAMP.at(-1)[1] }],
+            }
+          : { caption: t("tooltip_no_population") }),
+      });
+    }
+
+    const precinct = selection.electionId !== null && featureIn(PRECINCT_SHADING_LAYER_ID);
+    if (precinct) {
+      const democratic = Number(precinct.properties[`${selection.electionId}D`]);
+      const republican = Number(precinct.properties[`${selection.electionId}R`]);
+      const total = democratic + republican;
+      const parties = [
+        { label: t("legend_democratic"), votes: democratic, color: ELECTION_RAMP.at(-1)[1] },
+        { label: t("legend_republican"), votes: republican, color: ELECTION_RAMP[0][1] },
+      ].map((party) => ({ ...party, share: party.votes / total }));
+      rows.push({
+        title: elections.find((option) => option.id === selection.electionId).label,
+        ...(total > 0 ? { parties, bar: parties } : { caption: t("tooltip_no_votes") }),
+      });
+    }
+    return rows;
+  }
+
+  function show({ point, lngLat }) {
+    const rows = rowsAt(point);
+    if (!rows.length) return popup.remove();
+
+    const content = document.createElement("div");
+    for (const { title, value, caption, bar, parties } of rows) {
+      const section = append(content, "section");
+      append(section, "h6", title);
+      if (value) append(section, "span", value).className = "data-tooltip-value";
+      if (caption) append(section, "span", caption).className = "data-tooltip-caption";
+      if (bar) {
+        const track = append(section, "div");
+        track.className = "data-tooltip-bar";
+        for (const { share, color } of bar) {
+          Object.assign(append(track, "span").style, { width: `${share * 100}%`, background: color });
+        }
+      }
+      for (const party of parties ?? []) {
+        const line = append(section, "div");
+        line.className = "data-tooltip-party";
+        append(line, "i").style.background = party.color;
+        append(line, "span", party.label);
+        append(line, "b", percent(party.share));
+        append(line, "small", count(party.votes));
+      }
+    }
+    popup.setLngLat(lngLat).setDOMContent(content);
+    if (!popup.isOpen()) popup.addTo(map);
+  }
+
+  map.on("mousemove", show);
+  map.on("click", show);
+  map.on("mouseout", () => popup.remove());
+}
+
+/** Highlights the district under the pointer. */
+function addHoverHighlight(map, { id, sourceLayer }) {
   const fillLayerId = `${id}-fills`;
   let hoveredFeatureId = null;
   const setHovered = (featureId, isHovered) =>
@@ -137,7 +268,6 @@ function addHoverHighlight(map, hoverPopup, { id, sourceLayer, describeFeature }
   const clearHover = () => {
     if (hoveredFeatureId !== null) setHovered(hoveredFeatureId, false);
     hoveredFeatureId = null;
-    hoverPopup.remove();
   };
 
   map.addLayer({
@@ -147,16 +277,15 @@ function addHoverHighlight(map, hoverPopup, { id, sourceLayer, describeFeature }
     "source-layer": sourceLayer,
     layout: { visibility: "none" },
     paint: {
-      "fill-color": OUTLINE_COLOR,
-      "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.5, 0],
+      "fill-color": BOUNDARY_COLOR,
+      "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.2, 0],
     },
-  });
+  }, findFirstLabelLayerId(map));
   map.on("mousemove", fillLayerId, (event) => {
     clearHover();
     hoveredFeatureId = event.features[0].id ?? null;
     if (hoveredFeatureId === null) return;
     setHovered(hoveredFeatureId, true);
-    hoverPopup.setLngLat(event.lngLat).setText(describeFeature(hoveredFeatureId)).addTo(map);
   });
   map.on("mouseleave", fillLayerId, clearHover);
 }
@@ -180,9 +309,13 @@ export function showElectionShading(map, stateAbbreviation, electionId) {
     const republicanVotes = ["to-number", ["get", `${electionId}R`]];
     map.setFilter(PRECINCT_SHADING_LAYER_ID, ["==", ["get", "layer"], PRECINCT_TILE_LAYER_NAME_BY_STATE[stateAbbreviation]]);
     map.setPaintProperty(PRECINCT_SHADING_LAYER_ID, "fill-color", [
-      "interpolate-lab", ["linear"],
-      ["/", democraticVotes, ["+", democraticVotes, republicanVotes]],
-      0, "red", 0.5, "white", 1, "blue",
+      "case",
+      ["==", ["+", democraticVotes, republicanVotes], 0], "rgba(0,0,0,0)",
+      [
+        "interpolate-lab", ["linear"],
+        ["/", democraticVotes, ["+", democraticVotes, republicanVotes]],
+        ...ELECTION_RAMP.flat(),
+      ],
     ]);
   }
   setLayerVisible(map, PRECINCT_SHADING_LAYER_ID, electionId !== null);
@@ -191,10 +324,14 @@ export function showElectionShading(map, stateAbbreviation, electionId) {
 export function showDemographicShading(map, censusColumn) {
   if (censusColumn !== null) {
     map.setPaintProperty(DEMOGRAPHIC_SHADING_LAYER_ID, "fill-color", [
-      "interpolate-lab", ["linear"],
-      // the small constant avoids dividing by zero in unpopulated blocks
-      ["/", ["to-number", ["get", censusColumn]], ["+", ["to-number", ["get", "tot"]], 0.01]],
-      0, "white", 1, "blue",
+      "case",
+      // leave unpopulated blocks unshaded
+      ["==", ["to-number", ["get", "tot"]], 0], "rgba(0,0,0,0)",
+      [
+        "interpolate-lab", ["linear"],
+        ["/", ["to-number", ["get", censusColumn]], ["to-number", ["get", "tot"]]],
+        ...DEMOGRAPHIC_RAMP.flat(),
+      ],
     ]);
   }
   setLayerVisible(map, DEMOGRAPHIC_SHADING_LAYER_ID, censusColumn !== null);
@@ -211,6 +348,6 @@ export function showUploadedDistrictPlan(map, geojson) {
     id: `${UPLOADED_PLAN_ID}-lines`,
     type: "line",
     source: UPLOADED_PLAN_ID,
-    paint: { "line-color": OUTLINE_COLOR, "line-width": 3 },
+    paint: { "line-color": UPLOADED_PLAN_COLOR, "line-width": 2.5 },
   });
 }
