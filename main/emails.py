@@ -8,9 +8,9 @@ def primary_email_address(user):
     Accounts made outside the signup form (createsuperuser, the admin site,
     fixtures) have no EmailAddress row.
     """
-    address = EmailAddress.objects.filter(user=user).order_by("-primary", "pk").first()
-    if address is None:
-        address = EmailAddress.objects.create(
+    email_address = EmailAddress.objects.filter(user=user).order_by("-primary", "pk").first()
+    if email_address is None:
+        email_address = EmailAddress.objects.create(
             user=user, email=user.email, primary=True
         )
-    return address
+    return email_address

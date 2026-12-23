@@ -1,6 +1,7 @@
 <!doctype html>
 {% load static %}
 {% load i18n %}
+{% load site_chrome %}
 {% get_current_language as LANGUAGE_CODE %}
 {% get_available_languages as LANGUAGES %}
 
@@ -13,11 +14,9 @@
     <meta property="og:image" content="https://representable.org/static/img/rep-link-cover.b8eb376cf6cd.png" />
     <meta property="og:description" content="Gerrymandering is silencing communities. Make your voice heard with Representable and put your community on the map" />
 
-    <!-- Bootstrap CSS -->
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css" integrity="sha384-MCw98/SFnGE8fJT3GXwEOngsV7Zt27NXFoaoApmYm81iuXoPkFOJwJ8ERdknLPMO" crossorigin="anonymous">
     <link rel="stylesheet" href="{% static 'main/fonts/Inter/inter.css' %}">
     <link rel="stylesheet" href="https://use.typekit.net/rrt1lkb.css">
+    <link rel="stylesheet" href="{% static 'main/dist/style.css' %}">
     <link rel="stylesheet" href="{% static 'main/css/style.css' %}">
     <link rel="shortcut icon" href="{% static 'img/favicon.ico' type='image/x-icon' %}">
 
@@ -61,197 +60,16 @@
     </script>
 </head>
 
-<body>
-    <nav class="navbar navbar-expand-lg navbar-light">
-        <a class="navbar-brand" href="{% url 'main:index' %}">
-          <img class="img-fluid pr-2 navbar-logo" src="{% static 'img/logo-gradient.svg' %}" alt="representable logo - low resolution version"> </img>
-          <img class="img-fluid pr-2" src="{% static 'img/representable-text.svg' %}" alt="representable text logo"> </img>
-        </a>
-        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <div class="collapse navbar-collapse" id="navbarSupportedContent">
-            <ul class="navbar-nav mr-auto">
-            </ul>
-            <ul class="nav navbar-nav navbar-right align-items-center">
-            {% if user.is_generic_admin %}
-              {% if user.get_organizations|length > 1 %}
-              <li class="dropdown mx-auto nav-item">
-                  <button class="btn btn-link nav-link" type="button" data-toggle="dropdown">{% trans "My Organizations" %}
-                  <i class="fas fa-angle-down pl-1"></i></button>
-                  <ul class="dropdown-menu">
-                    {% for org in user.get_organizations %}
-                        <li class="nav-link mx-1">
-                            <a class="nav-link nav-link-org" href="{% url 'main:home_org' org.slug  org.id %}">
-                                {{org.name}}
-                            </a>
-                        </li>
-                    {% endfor %}
-                  </ul>
-              </li>
-              {% else %}
-                {% for org in user.get_organizations %}
-                    <li class="nav-item mx-auto">
-                        <a class="nav-link nav-link-org" href="{% url 'main:home_org' org.slug  org.id %}">
-                            {{org.name}}
-                        </a>
-                    </li>
-                {% endfor %}
-              {% endif %}
-            {% else %}
-              <li class="nav-item mx-auto">
-                  <a class="nav-link" href="{% url 'main:partner_welcome' %}">
-                      {% trans "Organizations" %}
-                  </a>
-              </li>
-            {% endif %}
-            <li class="dropdown mx-auto nav-item">
-                <button class="btn btn-link nav-link" type="button" data-toggle="dropdown">{% trans "Learn More" %}
-                <i class="fas fa-angle-down"></i></button>
-                <ul class="dropdown-menu">
-                  <li class="nav-link mx-1"><a href="{% url 'main:faq' %}">{% trans "FAQ" %}</a></li>
-                  <li class="nav-link mx-1"><a href="{% url 'main:glossary' %}">{% trans "Redistricting Glossary" %}</a></li>
-                  <li class="nav-link mx-1"><a href="{% url 'main:resources' %}">{% trans "Resources" %}</a></li>
-                </ul>
-            </li>
-                <li class="nav-item mx-auto">
-                    <a class="nav-link" href="{% url 'main:about' %}">
-                        {% trans "About" %}
-                    </a>
-                </li>
-
-                <li class="nav-item mx-auto">
-                    <a class="nav-link" href="https://medium.com/representable" target="_blank">
-                        {% trans "Blog" %}
-                    </a>
-                </li>
-
-                {% if user.is_authenticated %}
-                <!-- Profile section-->
-                <li class="dropdown mx-auto nav-item">
-                    <button class="btn btn-link nav-link" type="button" data-toggle="dropdown">{% trans "My Account" %}
-                    <i class="fas fa-angle-down pl-1"></i></button>
-                    <ul class="dropdown-menu">
-                    <li class="nav-link mx-1"><a href="{% url 'main:dashboard' %}">{% trans "Account Settings" %}</a></li>
-                    <li class="nav-link mx-1"><a href="{% url 'main:review' %}">{% trans "My communities" %}</a></li>
-                    <li class="nav-link mx-1"><a href="{% url 'account_logout' %}">{% trans "Logout" %}</a></li>
-                    </ul>
-                </li>
-                <li class="nav-item mx-auto">
-                    {% if page_type == "drive-page" %}
-                        {% comment %} <a class="btn btn-outline-primary m-2" href="{% url 'main:entry' drive=object.slug %}{{object.state|lower}}">
-                            {% trans "Add community" %}
-                        </a> {% endcomment %}
-                        <a class="btn btn-outline-primary m-2" href="#drive-get-started-btn">
-                            {% trans "Add community" %}
-                        </a>
-                    {% else %}
-                        <a class="btn btn-outline-primary m-2" href="{% url 'main:state_selection' %}">
-                            {% trans "Add community" %}
-                        </a>
-                    {% endif %}
-                </li>
-                {% else %}
-                <li class="nav-item mx-auto">
-                    <a class="btn btn-outline-primary m-2 log-in-started" href="{% url 'account_login' %}">
-                        {% trans "Log in" %}
-                    </a>
-                </li>
-                <li class="nav-item mx-auto">
-                    <a class="btn btn-primary m-2 sign-up-started" href="{% url 'account_signup' %}">
-                        {% trans "Sign up" %}
-                    </a>
-                </li>
-                {% endif %}
-
-            <!-- TODO: update for language dropdown -->
-                <span class="d-none d-lg-block">|</span>
-                <li class="dropdown mx-auto nav-item">
-                    <button class="btn btn-link nav-link" type="button" data-toggle="dropdown">
-                        {% if LANGUAGE_CODE == "es" %}ES{% elif LANGUAGE_CODE == "en-us" %}EN{% elif LANGUAGE_CODE == "hmn" %}HMN{% else %}AR{% endif %}
-                    <i class="fas fa-angle-down pl-1"></i></button>
-                    <ul class="dropdown-menu dropdown-menu-right">
-                        <div {% if LANGUAGE_CODE == "en-us" %} class = "hidden" {% endif %}>
-                          <li class="nav-link mx-1">
-                          <form action="{% url 'set_language' %}" method="post">
-                            {% csrf_token %}
-                            <input name="next" type="hidden" value="{{ redirect_to }}" />
-                            <input name="language" type="hidden" value="en-us" />
-                            <input class="language-button" type="submit" value="In English" />
-                          </form>
-                          </li>
-                        </div>
-
-                        <div {% if LANGUAGE_CODE == "es" %} class = "hidden" {% endif %}>
-                        <li class="nav-link mx-1">
-                          <form action="{% url 'set_language' %}" method="post">
-                            {% csrf_token %}
-                            <input name="next" type="hidden" value="{{ redirect_to }}" />
-                            <input name="language" type="hidden" value="es" />
-                            <input class="language-button" type="submit" value="En Español" />
-                          </form>
-                        </li>
-                        </div>
-
-                        <div {% if LANGUAGE_CODE == "ar" %} class = "hidden" {% endif %}>
-                            <li class="nav-link mx-1">
-                                <form action="{% url 'set_language' %}" method="post">
-                                    {% csrf_token %}
-                                    <input name="next" type="hidden" value="{{ redirect_to }}" />
-                                    <input name="language" type="hidden" value="ar" />
-                                    <input class="language-button" type="submit" value="بالعربية" />
-                                </form>
-                            </li>
-                        </div>
-                        <div {% if LANGUAGE_CODE == "hmn" %} class = "hidden" {% endif %}>
-                            <li class="nav-link mx-1">
-                                <form action="{% url 'set_language' %}" method="post">
-                                    {% csrf_token %}
-                                    <input name="next" type="hidden" value="{{ redirect_to }}" />
-                                    <input name="language" type="hidden" value="hmn" />
-                                    <input class="language-button" type="submit" value="Hmong" />
-                                </form>
-                            </li>
-                        </div>
-                    </ul>
-                </li>
-            </ul>
-        </div>
-    </nav>
-<!--     language selection alternative-->
-<!--    <div id="dropuphelp2" class="btn-floating btn-group shadow-lg dropup">-->
-<!--        <form action="{% url 'set_language' %}" method="post">-->
-<!--                        {% csrf_token %}-->
-<!--                        <input name="next" type="hidden" value="{{ redirect_to }}" />-->
-<!--                        <button type="button" class="btn fixed-action-btn dropdown-toggle" id="dropuphelp" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">-->
-<!--                        <select class="form-control" name="language" onchange="javascript:this.form.submit()">-->
-<!--                            {% for lang in LANGUAGES %}-->
-<!--                                <option value="{{ lang.0 }}" {% if lang.0 == LANGUAGE_CODE %} selected="selected"{% endif %}>-->
-<!--                                    {{lang.1}}-->
-<!--                                </option>-->
-<!--                            {% endfor %}-->
-<!--                        </select>-->
-<!--                        </button>-->
-<!--        </form>-->
-<!--    </div>-->
-
-    {% comment %}  Cookie consent banner. {% endcomment %}
-    <div id="id-consent-banner" class="alert alert-secondary alert-dismissable consent-banner text-center m-0" role="alert">
-        <button type="button" class="close" data-dismiss="alert" aria-label="Close" onclick="setConsentFalse();">
-            <span aria-hidden="true">&times;</span>
-        </button>
-        <h6 class="my-1">Notice about cookies and privacy</h6>
-        <p class="my-1"><small>Representable.org uses third-party cookies to improve our website experience and understand our traffic. To opt in, press on the button below.</small></p>
-        <button onclick="setConsentTrue();" class="btn btn-primary btn-sm my-0">Accept</button>
-        {% comment %} <p class="m-1">By continuing to use Representable.org, you consent to our <a target="_blank" rel="noopener noreferrer" href="{% url 'main:privacy' %}">Privacy Policy</a> and <a target="_blank" rel="noopener noreferrer" href="{% url 'main:terms' %}">Terms</a>.</p> {% endcomment %}
-    </div>
+<body class="{% block body_class %}{% endblock %}">
+    <div id="site-header" class="site-header-slot"></div>
+    <main>
     {% block content %}
     {% endblock %}
+    </main>
     <!-- Optional JavaScript -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.3/umd/popper.min.js" integrity="sha384-ZMP7rVo3mIykV+2+9J3UJ46jBk0WLaUAdn689aCwoqbBJiSnjAK/l8WvCWPIPm49" crossorigin="anonymous"></script>
-    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/js/bootstrap.min.js" integrity="sha384-ChfqqxuZUCnJSK3+MXmPNIyE6ZbWh2IMqE241rYiqJxyMiZ6OW/JmZQ5stwEULTy" crossorigin="anonymous"></script>
     <script type="text/javascript" src="{% static 'main/js/mixpanel.js' %}"></script>
+    {% site_chrome as chrome %}{{ chrome|json_script:"site-data" }}
+    <script type="module" src="{% static 'main/dist/site.js' %}"></script>
     <script type="text/javascript">
     checkUserConsent();
     </script>
@@ -262,69 +80,7 @@
 {% if page_type == "entry" %}
 
 {% else %}
-<footer class="pt-4 mb-md-5 pt-md-5 pb-4 border-top">
-    <div class="container">
-        <div class="row">
-            <div class="col-12 col-md">
-              <a class="navbar-brand pb-2" href="{% url 'main:index' %}">
-                <img class="img-fluid pr-2 w-25" src="{% static 'img/logo-gradient.svg' %}" alt="representable logo - low resolution version"> </img>
-                <img class="img-fluid pr-2 w-75" src="{% static 'img/representable-text.svg' %}" alt="representable text logo"> </img>
-              </a>
-              <p class="d-block mb-3 text-muted">© Representable 2025</p>
-            </div>
-            <div class="col-6 col-md">
-                <ul class="list-unstyled text-small">
-                    <li><a class="text-muted" href="{% url 'main:state_selection' %}">
-                            {% trans "Add Your Community" %}
-                        </a></li>
-                    <li><a class="text-muted" href="{% url 'main:state_selection_map' %}">
-                            {% trans "View Communities" %}
-                        </a></li>
-                    <li><a class="text-muted" href="{% url 'main:partner_welcome' %}">
-                            {% trans "Create an Organization Profile" %}
-                        </a></li>
-                    {% if user.is_authenticated %}
-                    <li><a class="text-muted" href="{% url 'main:review' %}">
-                            {% trans "My Communities" %}
-                        </a></li>
-                    {% endif %}
-                </ul>
-            </div>
-
-            <div class="col-6 col-md">
-                <ul class="list-unstyled text-small">
-                    <li><a class="text-muted" target="_blank" rel="noopener noreferrer" href="{% url 'main:privacy' %}">
-                            {% trans "Privacy" %}
-                    </a></li>
-                    <li><a class="text-muted" target="_blank" rel="noopener noreferrer" href="{% url 'main:terms' %}">
-                            {% trans "Terms" %}
-                    </a></li>
-                    <li><a class="text-muted" target="_blank" rel="noopener noreferrer" href="{% url 'main:about' %}">
-                            {% trans "About" %}
-                    </a></li>
-                    <li><a class="text-muted" target="_blank" rel="noopener noreferrer" href="https://medium.com/representable">
-                            {% trans "Blog" %}
-                    </a></li>
-
-                </ul>
-            </div>
-            <div class="col-12 col-md">
-              <ul class="list-unstyled text-small">
-              <li><a class="text-muted" href="{% url 'main:resources' %}">
-                      {% trans "Resources" %}
-                  </a></li>
-              <li><a class="text-muted" href="{% url 'main:faq' %}">
-                      {% trans "FAQ" %}
-                  </a></li>
-              <li><a class="text-muted" href="{% url 'main:glossary' %}">
-                      {% trans "Redistricting Glossary" %}
-                  </a></li>
-              </ul>
-                <p class="text-muted">{% trans "More questions? Reach out at" %} <a href="mailto:team@representable.org">team@representable.org</a></p>
-            </div>
-        </div>
-    </div>
-</footer>
+<div id="site-footer"></div>
 {% endif %}
 
 </html>

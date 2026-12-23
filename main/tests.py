@@ -27,7 +27,7 @@ from django.test import TestCase, Client, override_settings
 from main.forms import CommunityForm
 from main.views import EntryView
 from django.contrib.auth import get_user_model
-from main.models import State, Organization, Membership, Drive, CommunityEntry
+from main.models import State, Organization, Membership, Drive, CommunityEntry, Address
 from django.core import mail
 
 class UserTest(TestCase):
@@ -98,16 +98,6 @@ class UserTest(TestCase):
         print("Test User Delete")
         self.user.delete()
 
-    def test_failed_login_shows_error_on_login_page(self):
-        response = self.client.post(
-            "/accounts/login/",
-            {"login": "nobody@example.com", "password": "wrong-password"},
-            follow=True,
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("login_error", response.context)
-
     def test_create_drive_page_for_user_without_email_address(self):
         """Accounts made with createsuperuser have no EmailAddress row."""
         user = get_user_model().objects.create_superuser(
@@ -138,28 +128,37 @@ class LocalSubmissionTest(TestCase):
         polygon = "SRID=4326;POLYGON((-84 42,-84 43,-83 43,-83 42,-84 42))"
 
         response = self.client.post(
-            "/entry/mi/",
+            "/api/entry/mi/",
             {
-                "user": user.pk,
-                "entry_ID": "11111111-1111-1111-1111-111111111111",
                 "entry_name": "My community",
                 "user_name": "Jane",
                 "cultural_interests": "Parks",
-                "economic_interests": "",
-                "comm_activities": "",
-                "other_considerations": "",
-                "block_groups": "260000000001",
-                "census_blocks": "",
-                "census_blocks_polygon": polygon,
-                "census_blocks_polygon_array": polygon,
+                "block_groups": ["260000000001"],
+                "census_blocks_polygon": {
+                    "type": "Polygon",
+                    "coordinates": [[[-84, 42], [-84, 43], [-83, 43], [-83, 42], [-84, 42]]],
+                },
                 "population": 100,
+                "tags": ["public transit"],
+                "address": {"street": "1 Main St", "city": "Lansing", "state": "MI", "zipcode": "48901"},
+                # none of these may be chosen by the request
+                "user": 0,
+                "admin_approved": False,
+                "entry_ID": "11111111-1111-1111-1111-111111111111",
             },
+            content_type="application/json",
         )
 
-        self.assertRedirects(
-            response,
-            "/submission/thanks/11111111-1111-1111-1111-111111111111/mi",
-        )
+        self.assertEqual(response.status_code, 201, response.content)
+        entry = CommunityEntry.objects.get()
+        self.assertEqual(entry.user, user)
+        self.assertNotEqual(str(entry.entry_ID), "11111111-1111-1111-1111-111111111111")
+        self.assertEqual(response.json()["submission_url"], f"/submission/thanks/{entry.entry_ID}/mi")
+        self.assertEqual([tag.name for tag in entry.tags.all()], ["public transit"])
+        self.assertEqual([unit.census_id for unit in entry.block_groups.all()], ["260000000001"])
+        self.assertEqual(entry.census_blocks_polygon.extent, (-84, 42, -83, 43))
+        self.assertEqual(entry.signature_set.count(), 1)
+        self.assertEqual(Address.objects.get().city, "Lansing")
 
 
 @override_settings(
@@ -205,7 +204,7 @@ class PrivacyAndInjectionTests(TestCase):
     def assert_hidden(self):
         for body in self.exports():
             self.assertNotIn(b"Hidden community", body)
-        self.assertNotContains(self.client.get("/map/p/org/secret/"), "Hidden community")
+        self.assertNotContains(self.client.get("/api/maps/partner/org/secret/"), "Hidden community")
         self.assertEqual(self.client.get(f"/submission/{self.entry.entry_ID}").status_code, 404)
         response = self.client.get("/export/geojson/", {"map_id": self.entry.entry_ID})
         self.assertEqual(response.status_code, 404)
@@ -219,7 +218,7 @@ class PrivacyAndInjectionTests(TestCase):
         for user in (self.author, self.admin):
             self.client.force_login(user)
             self.assertEqual(self.client.get(f"/submission/{self.entry.entry_ID}").status_code, 200)
-            self.assertContains(self.client.get("/map/p/org/secret/"), "Hidden community")
+            self.assertContains(self.client.get("/api/maps/partner/org/secret/"), "Hidden community")
 
     def test_partial_id_opens_nothing(self):
         self.client.force_login(self.author)
@@ -243,20 +242,17 @@ class PrivacyAndInjectionTests(TestCase):
 
     def post_entry(self, path, **extra):
         return self.client.post(path, {
-            "entry_ID": "22222222-2222-2222-2222-222222222222",
             "entry_name": "Forged",
             "user_name": "Someone",
             "cultural_interests": "Parks",
-            "economic_interests": "",
-            "comm_activities": "",
-            "other_considerations": "",
-            "block_groups": "360000000001",
-            "census_blocks": "",
-            "census_blocks_polygon": self.POLYGON,
-            "census_blocks_polygon_array": self.POLYGON,
+            "block_groups": ["360000000001"],
+            "census_blocks_polygon": {
+                "type": "Polygon",
+                "coordinates": [[[-74, 40], [-74, 41], [-73, 41], [-73, 40], [-74, 40]]],
+            },
             "population": 1,
             **extra,
-        })
+        }, content_type="application/json")
 
     def test_submitter_cannot_choose_author_organization_or_drive(self):
         for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "PERSPECTIVE_API_KEY"):
@@ -265,7 +261,7 @@ class PrivacyAndInjectionTests(TestCase):
         with self.settings(SKIP_UNCONFIGURED_SERVICES=True, CHECK_CAPTCHA_SUBMIT=False), \
                 patch.dict(os.environ, {"AUDIT_SECRET": "test"}):
             self.post_entry(
-                "/entry/ny/", user=self.author.pk, organization=self.org.pk, drive=self.drive.pk
+                "/api/entry/ny/", user=self.author.pk, organization=self.org.pk, drive=self.drive.pk
             )
         forged = CommunityEntry.objects.get(entry_name="Forged")
         self.assertEqual(forged.user, self.outsider)
@@ -274,5 +270,37 @@ class PrivacyAndInjectionTests(TestCase):
 
     def test_uninvited_user_cannot_post_to_a_private_drive(self):
         self.client.force_login(self.outsider)
-        self.post_entry("/entry/drive/secret/ny")
+        self.assertEqual(self.post_entry("/api/entry/ny/drive/secret/").status_code, 403)
         self.assertFalse(CommunityEntry.objects.filter(entry_name="Forged").exists())
+
+    def test_flagged_entry_stays_hidden_in_a_public_drive(self):
+        public_drive = Drive.objects.create(name="Open", state="NY", organization=self.org)
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+            os.environ.pop(key, None)
+        self.client.force_login(self.outsider)
+        scores = {
+            name: {"summaryScore": {"value": 1}}
+            for name in ("TOXICITY", "IDENTITY_ATTACK", "INSULT", "PROFANITY", "THREAT")
+        }
+        environment = {"AUDIT_SECRET": "test", "PERSPECTIVE_API_KEY": "test"}
+        with self.settings(SKIP_UNCONFIGURED_SERVICES=True, CHECK_CAPTCHA_SUBMIT=False), \
+                patch.dict(os.environ, environment), \
+                patch("main.entry_submission.discovery.build") as build:
+            analyze = build.return_value.comments.return_value.analyze.return_value
+            analyze.execute.return_value = {"attributeScores": scores}
+            self.post_entry(f"/api/entry/ny/drive/{public_drive.slug}/")
+        entry = CommunityEntry.objects.get(entry_name="Forged")
+        self.assertEqual(entry.drive, public_drive)
+        self.assertFalse(entry.admin_approved)
+
+    def test_adding_a_hidden_entry_to_a_drive_keeps_it_hidden(self):
+        public_drive = Drive.objects.create(name="Open", state="NY", organization=self.org)
+        State.objects.get_or_create(abbr="NY", defaults={"name": "New York"})
+        entry = CommunityEntry.objects.create(user=self.outsider, state="ny", admin_approved=False)
+        Address.objects.create(entry=entry)
+        self.client.force_login(self.outsider)
+        self.client.post(f"/api/submissions/{entry.entry_ID}/drive/", {"drive_id": str(public_drive.id)})
+        entry.refresh_from_db()
+        self.assertEqual(entry.drive, public_drive)
+        self.assertFalse(entry.admin_approved)
+

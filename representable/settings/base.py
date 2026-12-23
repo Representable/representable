@@ -63,14 +63,15 @@ INSTALLED_APPS = [
     "django_extensions",
     "import_export",
     "main",
-    "widget_tweaks",
     "allauth",
     "allauth.account",
+    "allauth.headless",
     "allauth.socialaccount",
     "phone_field",
     "ckeditor",
     "representable",
     "taggit",
+    "rest_framework",
     'allauth.socialaccount.providers.google',
     # 'allauth.socialaccount.providers.facebook',
     # 'allauth.socialaccount.providers.linkedin',
@@ -97,6 +98,9 @@ SOCIALACCOUNT_PROVIDERS = {
         }
     }
 }
+
+# the account pages use allauth's API as a browser; there is no app client
+HEADLESS_CLIENTS = ("browser",)
 
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
@@ -147,6 +151,14 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "representable.urls"
+
+# Endpoints are closed to visitors unless a view opens itself up
+REST_FRAMEWORK = {
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    # no browsable API pages
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+}
 
 TEMPLATES = [
     {

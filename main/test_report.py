@@ -1,7 +1,6 @@
 from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from .models import Organization, Membership, Drive, Report, CommunityEntry
-from main.forms import OrganizationForm, DriveForm
 from django.urls import reverse, reverse_lazy
 
 
@@ -34,13 +33,13 @@ class ReportAdminTest(TestCase):
             "is_org_admin": self.user.is_org_admin(org.id),
         }
         self.response = self.client.post("/report/", data, follow=True)
-        rep = Report.objects.get(id=1)
+        report = Report.objects.get(id=1)
 
         self.assertEqual(self.response.status_code, 200)
-        self.assertTrue(rep)
+        self.assertTrue(report)
         self.assertEqual(Report.objects.count(), 1)
-        self.assertEqual(rep.community, community)
-        self.assertFalse(rep.community.admin_approved)
+        self.assertEqual(report.community, community)
+        self.assertFalse(report.community.admin_approved)
 
 
 class ReportUserTest(TestCase):
@@ -72,12 +71,12 @@ class ReportUserTest(TestCase):
             "is_org_admin": self.user.is_org_admin(org.id),
         }
         self.response = self.client.post("/report/", data, follow=True)
-        rep = Report.objects.get(community=community)
+        report = Report.objects.get(community=community)
 
         self.assertEqual(self.response.status_code, 200)
-        self.assertTrue(rep)
+        self.assertTrue(report)
         self.assertEqual(Report.objects.count(), 1)
-        self.assertTrue(rep.community.admin_approved)
+        self.assertTrue(report.community.admin_approved)
 
 
 class ReportNoUserTest(TestCase):
@@ -104,12 +103,12 @@ class ReportNoUserTest(TestCase):
             "is_org_admin": False,
         }
         self.response = self.client.post("/report/", data, follow=True)
-        rep = Report.objects.get(community=community)
+        report = Report.objects.get(community=community)
 
         self.assertEqual(self.response.status_code, 200)
-        self.assertTrue(rep)
+        self.assertTrue(report)
         self.assertEqual(Report.objects.count(), 1)
-        self.assertTrue(rep.community.admin_approved)
+        self.assertTrue(report.community.admin_approved)
 
 
 class ReportForgedAdminTest(TestCase):

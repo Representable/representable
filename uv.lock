@@ -343,15 +343,15 @@ wheels = [
 ]
 
 [[package]]
-name = "django-widget-tweaks"
-version = "1.7.0"
+name = "djangorestframework"
+version = "3.18.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/69/9c/3e788da98dc108eeaeb51d4bfff378ab3fcb1e8ecdaed0e35fe5f5c22256/django_widget_tweaks-1.7.0.tar.gz", hash = "sha256:e218a91ea6ee287fe441d8ef601db1f847ab6bb4b3b655a4425d661325724dea", size = 24411, upload-time = "2026-12-20T16:31:15.961Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/b2/1cee76b188301f7d03169ca77fab2b3d3ec5d01b3469189f944af2d7f11a/djangorestframework-3.18.3.tar.gz", hash = "sha256:446a9b352e7eff630421ab3f2328bd2401b109a9470afa4a31189994911ed030", size = 923563, upload-time = "2026-10-06T21:33:51.521Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c3/21/979a186108544bdc271165b992bd7876e56ee7da83a23709696be253d1c1/django_widget_tweaks-1.7.0-py3-none-any.whl", hash = "sha256:0042d53f3a281e948595f87cb465fa173d0281066c781ccef67fdb8e94cdce90", size = 11617, upload-time = "2026-12-20T16:31:14.934Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/dd/de5f4543765bec94e036a5e9593a42f8fa7efec8de78eb56b9ca834385f3/djangorestframework-3.18.3-py3-none-any.whl", hash = "sha256:8544bb674846731b1e3c9b309236ee1dc412905a0aa725be2ec193ca950a7d12", size = 903986, upload-time = "2026-10-06T21:33:49.917Z" },
 ]
 
 [[package]]
@@ -764,7 +764,7 @@ dependencies = [
     { name = "django-phone-field" },
     { name = "django-storages" },
     { name = "django-taggit" },
-    { name = "django-widget-tweaks" },
+    { name = "djangorestframework" },
     { name = "geojson" },
     { name = "geojson-rewind" },
     { name = "google-api-python-client" },
@@ -792,7 +792,7 @@ requires-dist = [
     { name = "django-phone-field", specifier = "==1.8.1" },
     { name = "django-storages", specifier = "==1.14.6" },
     { name = "django-taggit", specifier = "==7.0.0" },
-    { name = "django-widget-tweaks", specifier = "==1.7.0" },
+    { name = "djangorestframework", specifier = "==3.18.3" },
     { name = "geojson", specifier = "==3.3.0" },
     { name = "geojson-rewind", specifier = "==1.2.1" },
     { name = "google-api-python-client", specifier = "==2.204.1" },
