@@ -42,10 +42,10 @@ from .models import State, Drive, Organization, Address
 # ********************************************************************* #
 
 # make geojson for state map pages
-def make_geojson_for_state_map_page(request, entry):
-    map_geojson = serialize(
+def make_geojson_for_state_map_page(request, community_entry):
+    serialized_geojson = serialize(
         "geojson",
-        [entry],
+        [community_entry],
         geometry_field="census_blocks_polygon",
         fields=(
             "entry_name",
@@ -57,52 +57,51 @@ def make_geojson_for_state_map_page(request, entry):
             "population",
         ),
     )
-    gj = geojson.loads(map_geojson)
-    gj = rewind(gj)
-    del gj["crs"]
-    user_map = entry
+    geojson_collection = geojson.loads(serialized_geojson)
+    geojson_collection = rewind(geojson_collection)
+    geojson_collection.pop("crs", None)
     # iterate over block_groups or census_blocks in order to get array of IDs
-    if user_map.block_groups.exists():
-        gj["features"][0]["properties"]["block_group_ids"] = [
-            bg.census_id for bg in user_map.block_groups.all()
+    if community_entry.block_groups.exists():
+        geojson_collection["features"][0]["properties"]["block_group_ids"] = [
+            block_group.census_id for block_group in community_entry.block_groups.all()
         ]
-    elif user_map.census_blocks.exists():
-        gj["features"][0]["properties"]["census_block_ids"] = [
-            block.census_id for block in user_map.census_blocks.all()
+    elif community_entry.census_blocks.exists():
+        geojson_collection["features"][0]["properties"]["census_block_ids"] = [
+            census_block.census_id for census_block in community_entry.census_blocks.all()
         ]
     # include organization and drive submitted to, if so
-    if user_map.organization:
-        gj["features"][0]["properties"][
+    if community_entry.organization:
+        geojson_collection["features"][0]["properties"][
             "organization"
-        ] = user_map.organization.name
-    if user_map.drive:
-        gj["features"][0]["properties"]["drive"] = user_map.drive.name
+        ] = community_entry.organization.name
+    if community_entry.drive:
+        geojson_collection["features"][0]["properties"]["drive"] = community_entry.drive.name
 
-    gj["features"][0]["properties"]["author_name"] = user_map.user_name
+    geojson_collection["features"][0]["properties"]["author_name"] = community_entry.user_name
     # for a in Address.objects.filter(entry=user_map):
     #     addy = (
     #         a.street + " " + a.city + ", " + a.state + " " + a.zipcode
     #     )
     #     gj["features"][0]["properties"]["address"] = addy
 
-    feature = gj["features"][0]
-    return feature
+    community_feature = geojson_collection["features"][0]
+    return community_feature
 
 # ********************************************************************* #
 
 class ExportCsvMixin:
     def export_as_csv(self, request, queryset):
 
-        meta = self.model._meta
-        field_names = [field.name for field in meta.fields]
+        model_meta = self.model._meta
+        field_names = [field.name for field in model_meta.fields]
 
         response = HttpResponse(content_type='text/csv')
-        response['Content-Disposition'] = 'attachment; filename={}.csv'.format(meta)
+        response['Content-Disposition'] = 'attachment; filename={}.csv'.format(model_meta)
         writer = csv.writer(response)
 
         writer.writerow(field_names)
-        for obj in queryset:
-            row = writer.writerow([getattr(obj, field) for field in field_names])
+        for record in queryset:
+            writer.writerow([getattr(record, field) for field in field_names])
 
         return response
 
@@ -153,16 +152,16 @@ class ReportAdmin(admin.ModelAdmin):
         return obj.community.admin_approved
 
     def unapprove_resolve(self, request, queryset):
-        for rep in queryset:
-            rep.unapprove()
-            rep.resolved = True
-            rep.save()
+        for report in queryset:
+            report.unapprove()
+            report.resolved = True
+            report.save()
 
     def approve_resolve(self, request, queryset):
-        for rep in queryset:
-            rep.approve()
-            rep.resolved = True
-            rep.save()
+        for report in queryset:
+            report.approve()
+            report.resolved = True
+            report.save()
 
     unapprove_resolve.short_description = (
         "Unapprove the community and mark as resolved"
@@ -258,69 +257,68 @@ class CommunityAdmin(ImportExportModelAdmin):
 
     def export_emails_as_csv(self, request, queryset):
 
-        meta = queryset.model._meta
+        model_meta = queryset.model._meta
 
         response = HttpResponse(content_type='text/csv')
-        response['Content-Disposition'] = 'attachment; filename={}.csv'.format(meta)
+        response['Content-Disposition'] = 'attachment; filename={}.csv'.format(model_meta)
         writer = csv.writer(response)
 
-        for obj in queryset:
-            row = writer.writerow([obj.user.email])
+        for community_entry in queryset:
+            writer.writerow([community_entry.user.email])
 
         return response
 
     def export_cois_block_equiv(self, request, queryset):
 
-        df = pd.DataFrame()
-        i = 0
-        for obj in queryset:
-            i += 1
+        community_frames = []
+        for district_number, community_entry in enumerate(queryset, start=1):
             # iterate over block_groups or census_blocks in order to get array of IDs
-            row_data = dict()
-            if obj.block_groups.exists():
-                row_data['BLOCKID'] = [bg.census_id for bg in obj.block_groups.all()]
-            elif obj.census_blocks.exists():
-                row_data['BLOCKID'] = [block.census_id for block in obj.census_blocks.all()]
+            block_columns = dict()
+            if community_entry.block_groups.exists():
+                block_columns['BLOCKID'] = [block_group.census_id for block_group in community_entry.block_groups.all()]
+            elif community_entry.census_blocks.exists():
+                block_columns['BLOCKID'] = [census_block.census_id for census_block in community_entry.census_blocks.all()]
             else:
-                break
-            row_data['DISTRICT'] = [i] * len(row_data['BLOCKID'])
-            df = df.append(pd.DataFrame(row_data))
+                continue
+            block_columns['DISTRICT'] = [district_number] * len(block_columns['BLOCKID'])
+            community_frames.append(pd.DataFrame(block_columns))
 
-        return HttpResponse(df.to_csv(index=False), content_type="text/csv")
+        combined_dataframe = pd.concat(community_frames) if community_frames else pd.DataFrame()
+
+        return HttpResponse(combined_dataframe.to_csv(index=False), content_type="text/csv")
 
     def export_cois_geojson(self, request, queryset):
 
-        all_gj = []
-        for entry in queryset:
-            gj = make_geojson_for_state_map_page(request, entry)
-            all_gj.append(gj)
+        community_features = [
+            make_geojson_for_state_map_page(request, community_entry)
+            for community_entry in queryset
+        ]
 
-        final = geojson.FeatureCollection(all_gj)
+        feature_collection = geojson.FeatureCollection(community_features)
 
-        return HttpResponse(geojson.dumps(final), headers={
+        return HttpResponse(geojson.dumps(feature_collection), headers={
         'Content-Type': 'application/json',
         'Content-Disposition': 'attachment; filename="communities.geojson"'})
 
     def export_cois_testimony(self, request, queryset):
 
-        meta = queryset.model._meta
+        model_meta = queryset.model._meta
 
         response = HttpResponse(content_type='text/csv')
-        response['Content-Disposition'] = 'attachment; filename={}.csv'.format(meta)
+        response['Content-Disposition'] = 'attachment; filename={}.csv'.format(model_meta)
         writer = csv.writer(response)
         writer.writerow(["ENTRY NAME", "ENTRY ID", "DISTRICT", "AUTHOR NAME", "ADDRESS", "CULTURAL AND HISTORICAL INTERESTS",
         "ECONOMIC OR ENVIRONMENTAL INTERESTS", "COMMUNITY ACTIVITIES AND SERVICES", "COMMUNITY NEEDS AND CONCERNS",
         "RESPONSE TO CUSTOM DRIVE QUESTION", "POPULATION"])
 
-        i = 0
-        for obj in queryset:
-            i += 1
-            name = obj.user_name
-            for a in Address.objects.filter(entry=obj):
-                addy = (
-                    a.street + " " + a.city + ", " + a.state + " " + a.zipcode
+        for district_number, community_entry in enumerate(queryset, start=1):
+            author_name = community_entry.user_name
+            full_address = ""
+            for address in Address.objects.filter(entry=community_entry):
+                full_address = (
+                    address.street + " " + address.city + ", " + address.state + " " + address.zipcode
                 )
-            row = writer.writerow([obj.entry_name, obj.entry_ID, i, name, addy, obj.cultural_interests, obj.economic_interests, obj.comm_activities, obj.other_considerations, obj.custom_response, obj.population])
+            writer.writerow([community_entry.entry_name, community_entry.entry_ID, district_number, author_name, full_address, community_entry.cultural_interests, community_entry.economic_interests, community_entry.comm_activities, community_entry.other_considerations, community_entry.custom_response, community_entry.population])
 
         return response
 
@@ -350,14 +348,11 @@ class CommunityAdmin(ImportExportModelAdmin):
     get_needs_length.short_description = 'needs length'
     get_needs_length.admin_order_field = 'length_needs'
     def get_tags(self, obj):
-        tags = []
-        for tag in obj.tags.all():
-            tags.append(str(tag))
-        return ', '.join(tags)
+        return ', '.join(str(tag) for tag in obj.tags.all())
     get_tags.short_description = 'tags'
 
 
-    resource_class = CommunityResource
+    resource_classes = [CommunityResource]
 
 
 admin.site.register(CommunityEntry, CommunityAdmin)
@@ -368,17 +363,17 @@ class OrgStateFilter(SimpleListFilter):
 
     def lookups(self, request, model_admin):
         # gets list of each state that exists with an org, for selection on admin sidebar
-        states_list = [o.states for o in model_admin.model.objects.all()]
-        each_state = [state for states in states_list for state in states]
-        res = []
-        [res.append(x) for x in each_state if x not in res]
-        return [(state, state) for state in res]
+        all_state_codes = (
+            state_code
+            for organization in model_admin.model.objects.all()
+            for state_code in organization.states
+        )
+        return [(state_code, state_code) for state_code in dict.fromkeys(all_state_codes)]
 
     def queryset(self, request, queryset):
         # queries orgs by state in list of states
-        for state in State.objects.all():
-            if self.value() == state.abbr:
-                return queryset.filter(states__icontains=state.abbr)
+        if State.objects.filter(abbr=self.value()).exists():
+            return queryset.filter(states__icontains=self.value())
 
 class OrganizationAdmin(admin.ModelAdmin, ExportCsvMixin):
     class Meta:
@@ -402,16 +397,13 @@ class DriveStateFilter(SimpleListFilter):
 
     def lookups(self, request, model_admin):
         # gets list of each state that exists with an org, for selection on admin sidebar
-        states_list = [o.state for o in model_admin.model.objects.all()]
-        res = []
-        [res.append(x) for x in states_list if x not in res]
-        return [(state, state) for state in res]
+        drive_state_codes = (drive.state for drive in model_admin.model.objects.all())
+        return [(state_code, state_code) for state_code in dict.fromkeys(drive_state_codes)]
 
     def queryset(self, request, queryset):
-        # queries orgs by state in list of states
-        for state in State.objects.all():
-            if self.value() == state.abbr:
-                return queryset.filter(state=state.abbr)
+        # queries drives by state
+        if State.objects.filter(abbr=self.value()).exists():
+            return queryset.filter(state=self.value())
 
 class DriveAdmin(admin.ModelAdmin, ExportCsvMixin):
     class Meta:

@@ -4,6 +4,8 @@ You have downloaded your community/communities as a CSV file. A Block Equivalenc
 It is compatible with other mapping softwares such as Maptitude for Redistricting, Dave's Redistricting App, and more.
 CSV files exported from Representable contain two columns: BLOCKID and DISTRICTID. The BLOCKID contains the FIPS code of a Census Block from the 2020 Census
 for all states other than Oklahoma and Illinois (which use 2010 FIPS codes). The DISTRICTID contains an ID which aligns to a community.
+Each BLOCKID is written as ="..." so that spreadsheet programs such as Excel show the whole number. If your mapping software
+does not accept this, remove the =" and " around each BLOCKID before importing.
 
 When utilizing community maps for drawing districts, doing analysis, or any other use, we believe that it is imperative to consider
 the qualitative input a community author provides when filling out the survey flow of Representable. Communities are not just maps,

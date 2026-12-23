@@ -8,24 +8,19 @@ services:
     # environment:
     #   - DATABASE_URL=postgresql://representable:password@db/representable_db
     env_file:
-      - .env
+      - ${ENV_FILE:-local.env}
     ports:
       - "8000:8000"
     tty: true
     stdin_open: true
-  app-plus: # flask/vue app that uses django (app) as a proxy for auth
-    build: ./representable_plus
+  frontend:
+    image: node:26-slim
+    working_dir: /app
     volumes:
-      - ./representable_plus:/app
-    depends_on:
-      - app
-    env_file:
-      - .env
-    ports:
-      - "8001:8001"
-      - "8888:8888"
-    tty: true
-    stdin_open: true
+      - .:/app
+      - /app/node_modules
+    # rebuilds main/static/main/dist whenever a file in frontend/ changes
+    command: sh -c "npm ci && npm run build -- --watch"
   db:
     image: postgis/postgis:17-3.4-alpine
     restart: unless-stopped
@@ -42,14 +37,3 @@ services:
     # CREATE USER public_test WITH encrypted password 'test';
     # change to select only for non-PII tables
     # GRANT ALL PRIVILEGES ON DATABASE representable_db to public_test;
-  martin:
-    image: ghcr.io/maplibre/martin
-    restart: unless-stopped
-    environment:
-      - DATABASE_URL=postgresql://representable:password@db/representable_db
-    depends_on:
-      - db
-    volumes:
-      - ./martin:/files
-    ports:
-      - "3000:3000"

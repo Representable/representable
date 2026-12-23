@@ -3,9 +3,9 @@ from django import template
 register = template.Library()
 
 @register.filter
-def addstr(arg1, arg2):
+def addstr(prefix, suffix):
     """concatenate arg1 & arg2"""
-    return str(arg1) + str(arg2)
+    return str(prefix) + str(suffix)
 
 @register.filter
 def get_item(value, key):
@@ -20,5 +20,5 @@ def set_export_name(organization, drive):
         return organization.replace(" ", "_")
 
 @register.filter
-def replace_spaces(arg1):
-    return str(arg1).replace(" ", "_")
+def replace_spaces(text):
+    return str(text).replace(" ", "_")

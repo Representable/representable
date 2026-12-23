@@ -29,7 +29,7 @@ from django.contrib.auth.models import Group
 from django.db import migrations
 from django.contrib.gis.db import models
 from .choices import STATES, UNITS
-from .utils import generate_unique_slug, generate_unique_token
+from .utils import generate_unique_slug, generate_unique_token, shorten_at_space
 
 from taggit.managers import TaggableManager
 
@@ -40,18 +40,12 @@ from ckeditor.fields import RichTextField
 class User(AbstractUser):
     # TODO: Add a language variable for each user
     def is_org_admin(self, org_id):
-        if Membership.objects.filter(
+        return Membership.objects.filter(
             member=self, organization__pk=org_id, is_org_admin=True
-        ):
-            return True
-        else:
-            return False
+        ).exists()
 
     def is_generic_admin(self):
-        if Membership.objects.filter(member=self, is_org_admin=True):
-            return True
-        else:
-            return False
+        return Membership.objects.filter(member=self, is_org_admin=True).exists()
 
     def get_organizations(self):
         return Organization.objects.filter(
@@ -102,14 +96,8 @@ class Organization(models.Model):
     def save(self, *args, **kwargs):
         # generate the slug once the first time the org is created
         if not self.slug:
-            # change self.name to be less than 35 char, split at a space,
-            slug_slice = 35
-            for idx, char in enumerate(self.name):
-                if char == " " and idx < 35:
-                    slug_slice = idx
-            slug_name = self.name[:slug_slice]
-            self.slug = generate_unique_slug(Organization, slug_name)
-        super(Organization, self).save(*args, **kwargs)
+            self.slug = generate_unique_slug(Organization, shorten_at_space(self.name))
+        super().save(*args, **kwargs)
 
     def get_url_kwargs(self):
         return {"pk": self.id, "slug": self.slug}
@@ -229,14 +217,8 @@ class Drive(models.Model):
     def save(self, *args, **kwargs):
         # generate the slug once the first time the drive is created
         if not self.slug:
-            # change self.name to be less than 35 char, split at a space,
-            slug_slice = 35
-            for idx, char in enumerate(self.name):
-                if char == " " and idx < 35:
-                    slug_slice = idx
-            slug_name = self.name[:slug_slice]
-            self.slug = generate_unique_slug(Drive, slug_name)
-        super(Drive, self).save(*args, **kwargs)
+            self.slug = generate_unique_slug(Drive, shorten_at_space(self.name))
+        super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return reverse(
@@ -261,7 +243,7 @@ class DriveToken(models.Model):
         # generate the unique token once the first time the token is created
         if not self.token:
             self.token = generate_unique_token(self.drive.name)
-        super(DriveToken, self).save(*args, **kwargs)
+        super().save(*args, **kwargs)
 
 
 # ******************************************************************************#\
@@ -517,19 +499,3 @@ class Report(models.Model):
 
 
 # ******************************************************************************#
-
-class Turf(models.Model):
-    organization = models.ForeignKey(
-        Organization,
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True
-    )
-    tracts = ArrayField(
-        ArrayField(
-            models.CharField(max_length=11, blank=True),
-            blank=False,
-        )
-    ) # an array of tracts 
-    description = models.JSONField(blank=True, null=True) # information submited by the org/ user
-    meta = models.JSONField(blank=True, null=True) # used for embeddings to find related tracts 

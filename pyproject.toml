@@ -1,3 +1,38 @@
+[project]
+name = "representable"
+version = "0.1.0"
+requires-python = "==3.15.*"
+dependencies = [
+    # Django and Django apps
+    "django==6.1.4",
+    "django-allauth[socialaccount]==65.23.3",
+    "django-ckeditor==6.7.4",
+    "django-extensions==4.1",
+    "django-import-export==4.4.8",
+    "django-phone-field==1.8.1",  # only imported by old migrations
+    "django-storages==1.14.6",
+    "django-taggit==7.0.0",
+    # Database, cache, and serving
+    "dj-database-url==3.2.0",
+    "psycopg[binary]==3.3.10",
+    "redis==8.2.1",
+    "gunicorn==27.0.1",
+    "whitenoise==6.12.0",
+    # Application libraries
+    "boto3==1.45.6",
+    "geojson==3.3.0",
+    "geojson-rewind==1.2.1",
+    "google-api-python-client==2.204.1",
+    "pandas==3.1.2",
+    "pillow==13.0.0",
+    "requests==2.34.2",
+    "shapely==2.2.0",
+    # deprecated/translate.py script
+    "google-auth-oauthlib==1.6.0",
+    "polib==1.2.0",
+    "djangorestframework==3.18.3",
+]
+
 [tool.black]
 line-length = 79
 include = '\.pyi?$'

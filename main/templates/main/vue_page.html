@@ -1,0 +1,19 @@
+{% extends "main/base.html" %}
+{% load static %}
+{% block body_class %}{% if is_text_page %}prose{% endif %}{% endblock %}
+
+{% block head %}
+{% if title %}<title>{{ title }} | Representable</title>{% endif %}
+{% if not is_search_indexed %}<meta name="robots" content="noindex, nofollow">{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- Keep this element empty: Vue would run anything inside it as a template. -->
+<div id="vue-page-app"></div>
+{% endblock %}
+
+{% block script %}
+{{ vue_page|json_script:"vue-page" }}
+{% for script in classic_scripts %}<script src="{% static script %}"></script>
+{% endfor %}{# Not the static tag: built chunks import this file by its plain name, and a hashed copy would run twice. #}<script type="module" src="{% get_static_prefix %}main/dist/app.js"></script>
+{% endblock %}

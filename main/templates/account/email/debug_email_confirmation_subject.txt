@@ -1,4 +1,0 @@
-{% load i18n %}
-{% autoescape off %}
-{% blocktrans trimmed %}Please Confirm Your E-mail Address{% endblocktrans %}
-{% endautoescape %}

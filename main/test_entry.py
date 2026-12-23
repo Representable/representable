@@ -77,20 +77,20 @@ class EntryTest(TestCase):
         test_user_polygon = "POLYGON((-74.67798754813946 40.350287285206235,-74.66723219285659 40.35216311168625,-74.66324575520535 40.34828906481454,-74.67372770832687 40.34435489217273,-74.67798754813946 40.350287285206235))"
         test_census_blocks_polygon_array = "POLYGON((-74.66634750366211 40.351123031789,-74.66574668884277 40.35017456869076,-74.6654462814331 40.34974939124777,-74.66694831848145 40.34916067959381,-74.66797828674316 40.35066515471735,-74.66634750366211 40.351123031789))|POLYGON((-74.66797828674316 40.35066515471735,-74.66694831848145 40.34916067959381,-74.66926574707031 40.34824489569556,-74.67072486877441 40.34991292135075,-74.66797828674316 40.35066515471735))|POLYGON((-74.67209815979004 40.35020727453693,-74.67119693756104 40.34991292135075,-74.67166900634766 40.34981480333656,-74.67201232910156 40.34961856687988,-74.67192649841309 40.34988021536188,-74.67209815979004 40.35020727453693))|POLYGON((-74.67377185821533 40.35095950462028,-74.67291355133057 40.35066515471735,-74.67222690582275 40.35033809776283,-74.67196941375732 40.350043745147644,-74.67192649841309 40.3497166851796,-74.6726131439209 40.34876820230292,-74.67329978942871 40.34808136154808,-74.67420101165771 40.34752534248071,-74.67527389526367 40.347067440983466,-74.67638969421387 40.348571962800975,-74.67570304870605 40.34886632183975,-74.6751880645752 40.34922609225356,-74.674973487854 40.34948774225822,-74.6744155883789 40.35033809776283,-74.67377185821533 40.35095950462028))"
         # Replicate steps from the EntryView post().
-        polyArray = test_census_blocks_polygon_array.split("|")
-        newPolyArr = []
+        polygons = test_census_blocks_polygon_array.split("|")
+        new_polygons = []
         # union them one at a time- does not work
-        for stringPolygon in polyArray:
-            new_poly = GEOSGeometry(stringPolygon, srid=4326)
-            newPolyArr.append(new_poly)
+        for polygon_wkt in polygons:
+            new_polygon = GEOSGeometry(polygon_wkt, srid=4326)
+            new_polygons.append(new_polygon)
 
-        mpoly = MultiPolygon(newPolyArr)
-        polygonUnion = mpoly.unary_union
-        polygonUnion.normalize()
+        multi_polygon = MultiPolygon(new_polygons)
+        merged_polygon = multi_polygon.unary_union
+        merged_polygon.normalize()
         # if one polygon is returned, create a multipolygon
-        if polygonUnion.geom_typeid == 3:
-            polygonUnion = MultiPolygon(polygonUnion)
-        test_census_blocks_polygon = polygonUnion
+        if merged_polygon.geom_typeid == 3:
+            merged_polygon = MultiPolygon(merged_polygon)
+        test_census_blocks_polygon = merged_polygon
         data = {
             "entry_ID": test_entry_id,
             "user": self.user.id,
@@ -108,7 +108,10 @@ class EntryTest(TestCase):
         entry_form = CommunityForm(data)
         # Form should pass now without the address form.
         self.assertTrue(CommunityForm.is_valid(entry_form))
-        saved_entry_form = entry_form.save()
+        saved_entry_form = entry_form.save(commit=False)
+        saved_entry_form.user = self.user  # the view sets this, not the form
+        saved_entry_form.save()
+        entry_form.save_m2m()
         # Check that the form was successfully added.
         self.assertTrue(
             CommunityEntry.objects.count() == community_entry_count + 1
@@ -141,20 +144,20 @@ class EntryTest(TestCase):
         test_user_polygon = "POLYGON((-74.67798754813946 40.350287285206235,-74.66723219285659 40.35216311168625,-74.66324575520535 40.34828906481454,-74.67372770832687 40.34435489217273,-74.67798754813946 40.350287285206235))"
         test_census_blocks_polygon_array = "POLYGON((-74.66634750366211 40.351123031789,-74.66574668884277 40.35017456869076,-74.6654462814331 40.34974939124777,-74.66694831848145 40.34916067959381,-74.66797828674316 40.35066515471735,-74.66634750366211 40.351123031789))|POLYGON((-74.66797828674316 40.35066515471735,-74.66694831848145 40.34916067959381,-74.66926574707031 40.34824489569556,-74.67072486877441 40.34991292135075,-74.66797828674316 40.35066515471735))|POLYGON((-74.67209815979004 40.35020727453693,-74.67119693756104 40.34991292135075,-74.67166900634766 40.34981480333656,-74.67201232910156 40.34961856687988,-74.67192649841309 40.34988021536188,-74.67209815979004 40.35020727453693))|POLYGON((-74.67377185821533 40.35095950462028,-74.67291355133057 40.35066515471735,-74.67222690582275 40.35033809776283,-74.67196941375732 40.350043745147644,-74.67192649841309 40.3497166851796,-74.6726131439209 40.34876820230292,-74.67329978942871 40.34808136154808,-74.67420101165771 40.34752534248071,-74.67527389526367 40.347067440983466,-74.67638969421387 40.348571962800975,-74.67570304870605 40.34886632183975,-74.6751880645752 40.34922609225356,-74.674973487854 40.34948774225822,-74.6744155883789 40.35033809776283,-74.67377185821533 40.35095950462028))"
         # Replicate steps from the EntryView post().
-        polyArray = test_census_blocks_polygon_array.split("|")
-        newPolyArr = []
+        polygons = test_census_blocks_polygon_array.split("|")
+        new_polygons = []
         # union them one at a time- does not work
-        for stringPolygon in polyArray:
-            new_poly = GEOSGeometry(stringPolygon, srid=4326)
-            newPolyArr.append(new_poly)
+        for polygon_wkt in polygons:
+            new_polygon = GEOSGeometry(polygon_wkt, srid=4326)
+            new_polygons.append(new_polygon)
 
-        mpoly = MultiPolygon(newPolyArr)
-        polygonUnion = mpoly.unary_union
-        polygonUnion.normalize()
+        multi_polygon = MultiPolygon(new_polygons)
+        merged_polygon = multi_polygon.unary_union
+        merged_polygon.normalize()
         # if one polygon is returned, create a multipolygon
-        if polygonUnion.geom_typeid == 3:
-            polygonUnion = MultiPolygon(polygonUnion)
-        test_census_blocks_polygon = polygonUnion
+        if merged_polygon.geom_typeid == 3:
+            merged_polygon = MultiPolygon(merged_polygon)
+        test_census_blocks_polygon = merged_polygon
 
         data = {
             "entry_ID": test_entry_id,

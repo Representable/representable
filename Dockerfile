@@ -1,5 +1,4 @@
-FROM python:3.10.18-slim 
-# python 3.10 end of life October 2026, need to refactor code to Django 5
+FROM python:3.15-slim
 
 WORKDIR /app
 
@@ -19,9 +18,12 @@ ENV GDAL_LIBRARY_PATH=/lib/x86_64-linux-gnu/libgdal.so.36
 ENV GEOS_LIBRARY_PATH=/lib/x86_64-linux-gnu/libgeos_c.so.1
 ENV LD_LIBRARY_PATH=/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
 
-RUN pip install --upgrade pip
+# The virtualenv lives outside /app so docker-compose's source mount does not hide it
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
+ENV PATH="/opt/venv/bin:$PATH"
 
-COPY ./requirements.txt /app/requirements.txt
-RUN pip install -r requirements.txt
+COPY pyproject.toml uv.lock /app/
+RUN uv sync --locked
 
 ENTRYPOINT ["bash"]

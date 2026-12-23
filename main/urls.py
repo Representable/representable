@@ -17,31 +17,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 #
-from django.urls import include, path, re_path
+from django.urls import include, path
 
 from . import views
 from representable.settings.base import MAPBOX_KEY
 
 app_name = "main"
 urlpatterns = [
-    path(
-        "accounts/login/",
-        views.main.RepresentableLoginView.as_view(),
-        name="account_login",
-    ),
-    path(
-        "accounts/signup/",
-        views.main.RepresentableSignupView.as_view(),
-        name="account_signup",
-    ),
-
-    # google code comment
-    # path(
-    #     "accounts/social/signup/",
-    #     views.main.RepresentableSocialSignupView.as_view(),
-    #     name="socialaccount_signup",
-    # ),
-
     path(
         'block_group_polygons/<str:abbr>/',
         views.main.block_group_polygons,
@@ -168,13 +150,8 @@ urlpatterns = [
         views.partners.PartnerView.as_view(),
         name="partner_page",
     ),
-    re_path(
-        r"^partners/(?P<slug>[\w-]+)/turf/.*$",
-        views.partners_proxy.flask_proxy,
-        name="partner_turf",
-    ),
     path("map/<state>/", views.main.Map.as_view(), name="map"),
-    path("map/<state>/<lat>/<lng>", views.main.Map.as_view(), name="map"),
+    path("map/<state>/<longitude>/<latitude>", views.main.Map.as_view(), name="map"),
     path(
         "map/p/<slug:slug>/",
         views.partners.PartnerMap.as_view(),
@@ -191,6 +168,7 @@ urlpatterns = [
         views.partners.ReportView.as_view(),
         name="report_community",
     ),
+    path("api/", include("main.api.urls")),
     path(
         "drive/<slug:slug>/",
         views.drives.DriveView.as_view(),
@@ -204,21 +182,6 @@ urlpatterns = [
     ),
     path("dashboard/", views.dashboard.IndexView.as_view(), name="dashboard"),
     path(
-        "dashboard/entries/<int:pk>",
-        views.dashboard.ViewEntry.as_view(),
-        name="dash_entry_list",
-    ),
-    path(
-        "dashboard/entries/<int:pk>",
-        views.dashboard.ViewEntry.as_view(),
-        name="dash_view_entry",
-    ),
-    path(
-        "dashboard/entries/<int:pk>/delete/",
-        views.dashboard.DeleteEntry.as_view(),
-        name="dash_delete_entry",
-    ),
-    path(
         "dashboard/partners/create/",
         views.dashboard.CreateOrg.as_view(),
         name="create_org",
@@ -229,27 +192,12 @@ urlpatterns = [
             [
                 path("", views.dashboard.HomeOrg.as_view(), name="home_org"),
                 path(
-                    "thanks/",
-                    views.dashboard.ThanksOrg.as_view(),
-                    name="thanks_org",
-                ),
-                path(
                     "edit/", views.dashboard.EditOrg.as_view(), name="edit_org"
-                ),
-                path(
-                    "delete/",
-                    views.dashboard.DeleteOrg.as_view(),
-                    name="delete_org",
                 ),
                 path(
                     "members/",
                     views.dashboard.ManageOrg.as_view(),
                     name="manage_org",
-                ),
-                path(
-                    "members/create",
-                    views.dashboard.CreateMember.as_view(),
-                    name="create_member",
                 ),
                 path(
                     "drives/create/",
@@ -267,24 +215,9 @@ urlpatterns = [
                     name="update_drive",
                 ),
                 path(
-                    "drives/<uuid:cam_pk>/delete/",
-                    views.dashboard.DeleteDrive.as_view(),
-                    name="delete_drive",
-                ),
-                path(
-                    "drives/<uuid:cam_pk>/upload-allowlist/",
-                    views.AllowListUpdate.as_view(),
-                    name="upload_allowlist",
-                ),
-                path(
                     "drives/<uuid:cam_pk>/manage-allowlist/",
-                    views.AllowListManage.as_view(),
+                    views.dashboard.AllowListManage.as_view(),
                     name="manage_allowlist",
-                ),
-                path(
-                    "drives/<uuid:cam_pk>/manage-allowlist/delete/",
-                    views.AllowListDelete.as_view(),
-                    name="delete_allowlist",
                 ),
             ]
         ),
