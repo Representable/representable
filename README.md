@@ -122,6 +122,14 @@ docker compose up -d             # after changing local.env, to recreate the con
 docker compose restart frontend  # after changing package.json
 ```
 
+#### Email
+
+The app needs an email service to send address confirmations and password reset links.
+
+Local development needs none: `representable.settings.dev` prints each message to the `runserver` console instead of sending it.
+
+A deployment does. By default it sends through SendGrid's SMTP server, so set `SENDGRID_API_KEY`. Messages come from `no-reply@representable.org` (`DEFAULT_FROM_EMAIL`), which SendGrid must be allowed to send as. To use another service, change `MAILERS` in `representable/settings/base.py`.
+
 ### General Issue Reporting
 For bug reports and general feature requests, please open a [Github issue](https://github.com/Representable/representable/issues/new/choose). We welcome all feedback and suggestions!
 

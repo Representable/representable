@@ -58,25 +58,25 @@ IGNORE_OCCURRENCES = {
 SCOPES = ['https://www.googleapis.com/auth/documents']
 
 def get_google_creds():
-    creds = None
+    credentials = None
     # The file google_token.json stores the user's access and refresh tokens, and is
     # created automatically when the authorization flow completes for the first
     # time.
     if os.path.exists('google_token.json'):
-        creds = Credentials.from_authorized_user_file('google_token.json', SCOPES)
+        credentials = Credentials.from_authorized_user_file('google_token.json', SCOPES)
     # If there are no (valid) credentials available, let the user log in.
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
+    if not credentials or not credentials.valid:
+        if credentials and credentials.expired and credentials.refresh_token:
+            credentials.refresh(Request())
         else:
             flow = InstalledAppFlow.from_client_secrets_file(
                 'google_credentials.json', SCOPES)
-            creds = flow.run_local_server(port=53131)
+            credentials = flow.run_local_server(port=53131)
         # Save the credentials for the next run
-        with open('google_token.json', 'w') as token:
-            token.write(creds.to_json())
+        with open('google_token.json', 'w') as token_file:
+            token_file.write(credentials.to_json())
 
-    return creds
+    return credentials
 
 def _contains_only_ignored_occurrences(entry):
     if not entry:
@@ -90,28 +90,21 @@ def _contains_only_ignored_occurrences(entry):
 ##################### For use with Google Docs ############################
 def _output_to_doc(lang_code, pofile, service, translate_all):
     initial_requests = []
-    pop_table_requests = []
-    startIndex = -1
-    endIndex = -1
+    populate_table_requests = []
     document = service.documents().get(documentId=AVAILABLE_DOCS[lang_code]).execute()
     pofile_length = len(pofile)
 
     # Delete all the elements that currently is in the document
-    number_of_existing_elements = len(document['body']['content'])
-    for i in range(1, number_of_existing_elements - 1):
-        element = document['body']['content'][i]
-        if i == 1:
-            startIndex = element['startIndex']
-        if i == number_of_existing_elements - 2:
-            endIndex = element['endIndex']
-
-    if number_of_existing_elements > 2:
+    content = document['body']['content']
+    if len(content) > 2:
+        delete_start_index = content[1]['startIndex']
+        delete_end_index = content[-2]['endIndex']
         initial_requests.append({
             'deleteContentRange': {
                 'range': {
                     'segmentId': '',
-                    'startIndex': startIndex,
-                    'endIndex': endIndex
+                    'startIndex': delete_start_index,
+                    'endIndex': delete_end_index
                 }
             }
         })
@@ -135,23 +128,23 @@ def _output_to_doc(lang_code, pofile, service, translate_all):
     # Populate the table rows and cells
     table_rows = document['body']['content'][2]['table']['tableRows']
     for row, entry in itertools.zip_longest(reversed(table_rows), reversed(pofile)):
-        sec_column_text = entry.msgstr if entry else lang_code.name
+        second_column_text = entry.msgstr if entry else lang_code.name
         first_column_text = entry.msgid if entry else "ENGLISH (DO NOT EDIT THIS COLUMN!!!)"
 
         if _contains_only_ignored_occurrences(entry):
-            sec_column_text = "(IGNORE)"
-        if sec_column_text and not translate_all or sec_column_text in LangCode.__members__ or sec_column_text == "(IGNORE)":
-            pop_table_requests.append(   
+            second_column_text = "(IGNORE)"
+        if second_column_text and not translate_all or second_column_text in LangCode.__members__ or second_column_text == "(IGNORE)":
+            populate_table_requests.append(   
                 {
                     'insertText': {
                         'location': {
                             'index': row['tableCells'][1]["content"][0]["startIndex"]
                         },
-                        'text': sec_column_text
+                        'text': second_column_text
                     }
                 }
             )
-        pop_table_requests.append(
+        populate_table_requests.append(
             {
                 'insertText': {
                     'location': {
@@ -163,7 +156,7 @@ def _output_to_doc(lang_code, pofile, service, translate_all):
         )
         
 
-    result = service.documents().batchUpdate(documentId=AVAILABLE_DOCS[lang_code], body={'requests': pop_table_requests}).execute()
+    result = service.documents().batchUpdate(documentId=AVAILABLE_DOCS[lang_code], body={'requests': populate_table_requests}).execute()
     print("{} phrases outputted".format(pofile_length))
 
 def _get_translations_from_doc(lang_code, service):
@@ -211,8 +204,8 @@ def input_all_translations(lang_code, pofile, pofile_path, service):
 #################### For Use with Text Files ##############################
 def _get_translations_from_txt(lang_code):
     translations = {}
-    with open("{}_translations.txt".format(lang_code.value), "r") as transdoc:
-        for line in transdoc:
+    with open("{}_translations.txt".format(lang_code.value), "r") as translations_file:
+        for line in translations_file:
             if line == "\n":
                 continue
             translations.update((json.loads(line)))
@@ -241,20 +234,20 @@ def input_all_translations_txt(lang_code, pofile, pofile_path):
     print("Percent translated went from: {prior}% to {current}%".format(prior=prior_percent_translated, current=pofile.percent_translated()))
 
 def output_all_msgids_txt(lang_code, pofile):
-    with open("{}_translations.txt".format(lang_code.value), 'w') as transdoc:
+    with open("{}_translations.txt".format(lang_code.value), 'w') as translations_file:
         for entry in pofile:
             if _contains_only_ignored_occurrences(entry):
                 continue
-            json.dump({entry.msgid:entry.msgstr}, transdoc)
-            transdoc.write("\n\n")
+            json.dump({entry.msgid:entry.msgstr}, translations_file)
+            translations_file.write("\n\n")
 
 def output_needs_translation_txt(lang_code, pofile):
-    with open("{}_translations.txt".format(lang_code.value), 'w') as transdoc:
+    with open("{}_translations.txt".format(lang_code.value), 'w') as translations_file:
         for entry in pofile.untranslated_entries() + pofile.fuzzy_entries():
             if _contains_only_ignored_occurrences(entry):
                 continue
-            json.dump({entry.msgid:""}, transdoc)
-            transdoc.write("\n\n")
+            json.dump({entry.msgid:""}, translations_file)
+            translations_file.write("\n\n")
 
 ####################### Django Messages Functions #############################
 def run_makemessages(lang_code):
@@ -268,8 +261,8 @@ def main(argv):
     lang_code, function, scope, location = _validate_arguments(argv)
     
     if location == Location.DOC:
-        creds = get_google_creds()
-        service = build('docs', 'v1', credentials=creds)
+        credentials = get_google_creds()
+        service = build('docs', 'v1', credentials=credentials)
 
     if function == Function.OUTPUT:
         run_makemessages(lang_code)
@@ -301,15 +294,13 @@ def main(argv):
                 output_all_msgids_txt(lang_code, pofile)
 
 def _validate_arguments(argv):
-    num_args = len(argv)
-    if num_args < 3:
+    argument_count = len(argv)
+    if argument_count < 3:
         raise ValueError("The language code and input/output options are required.")
     
-    if num_args > 5:
+    if argument_count > 5:
         raise ValueError("Too many arguments")
 
-    [arg.lower() for arg in argv]
-    
     if not LangCode.has_value(argv[1]):
         raise ValueError("The language code you entered is not valid or not supported yet. The available language codes are {}.\n{}".format([langcode.value for langcode in AVAILABLE_DOCS], _explain_input()))
     else:
@@ -320,7 +311,7 @@ def _validate_arguments(argv):
     else:
         argv[2] = Function(argv[2])
 
-    if num_args < 4:
+    if argument_count < 4:
         argv.extend([Scope.NEEDS_TRANSLATION, Location.DOC])
         return argv[1], argv[2], argv[3], argv[4]
 
@@ -330,7 +321,7 @@ def _validate_arguments(argv):
     else:
         argv[3] = Scope(argv[3])
 
-    if num_args < 5:
+    if argument_count < 5:
         argv.append(Location.DOC)
         return argv[1], argv[2], argv[3], argv[4]
 

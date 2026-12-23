@@ -164,7 +164,6 @@ let statesLngLat = {
   'WI': [-89.8267049, 44.7862968],
   'WV': [-80.1816905, 38.9201705],
   'WY': [-107.5545669, 43.000325],
-  'DANE': [-89.4012, 43.0731],
 }
 let publicCommentLinks = {
   'ak': 'https://www.akredistrict.org/map-comment/',

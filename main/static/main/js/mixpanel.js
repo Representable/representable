@@ -7,8 +7,6 @@ mixpanel.register(properties);
 mixpanel.track("Page Load");
 
 // Track Sign up, Log in, Log out started actions.
-mixpanel.track_links(".sign-up-started", "Sign Up Started");
-mixpanel.track_links(".log-in-started", "Log In Started");
 mixpanel.track_links(".log-out-started", "Log Out Started");
 
 // Track Sign up completed.
@@ -58,80 +56,26 @@ mixpanel.track_links(
 
 function checkUserConsent() {
   var user_consent = localStorage.getItem("user_consent");
-  if (user_consent == null) {
-    showConsentBanner();
-    hideTrackingSettings();
+  if (user_consent === null) return; // the banner has not been answered
+  // storage stores strings in most browsers. need to parse it.
+  user_consent = JSON.parse(user_consent);
+  if (!user_consent) {
+    // disable mixpanel tracking
+    mixpanel.opt_out_tracking();
+    // disable google analytics
+    window["ga-disable-UA-139926191-1"] = true;
   } else {
-    // storage stores strings in most browsers. need to parse it.
-    user_consent = JSON.parse(user_consent);
-    hideConsentBanner();
-    if (!user_consent) {
-      // disable mixpanel tracking
-      mixpanel.opt_out_tracking();
-      // disable google analytics
-      window["ga-disable-UA-139926191-1"] = true;
-    } else {
-      // enable mixpanel tracking
-      mixpanel.opt_in_tracking();
-      // enable google analytics
-      window["ga-disable-UA-139926191-1"] = false;
-      // show settings
-    }
-    showConsentSettings();
+    // enable mixpanel tracking
+    mixpanel.opt_in_tracking();
+    // enable google analytics
+    window["ga-disable-UA-139926191-1"] = false;
   }
-}
-
-function showConsentBanner() {
-  var consent_banner = document.getElementById("id-consent-banner");
-  consent_banner.style.display = "block";
-}
-
-function hideConsentBanner() {
-  var consent_banner = document.getElementById("id-consent-banner");
-  consent_banner.style.display = "none";
 }
 
 function setConsentTrue() {
   localStorage.setItem("user_consent", "true");
-  hideConsentBanner();
-  showConsentSettings();
 }
 
 function setConsentFalse() {
   localStorage.setItem("user_consent", "false");
-  hideConsentBanner();
-  showConsentSettings();
-}
-
-function showConsentSettings() {
-  showTrackingSettings();
-  let user_consent = localStorage.getItem("user_consent");
-  user_consent = JSON.parse(user_consent);
-
-  let opt_in_settings = document.getElementById("consent-settings-opt-in");
-  let opt_out_settings = document.getElementById("consent-settings-opt-out");
-  if (user_consent === true) {
-    opt_in_settings.style.display = "block";
-    opt_out_settings.style.display = "none";
-  } else if (user_consent === false) {
-    opt_in_settings.style.display = "none";
-    opt_out_settings.style.display = "block";
-  } else {
-    opt_in_settings.style.display = "none";
-    opt_out_settings.style.display = "none";
-  }
-}
-
-function hideTrackingSettings() {
-  let tracking_settings = document.getElementById("tracking-settings");
-  if (tracking_settings != null) {
-    tracking_settings.style.display = "none";
-  }
-}
-
-function showTrackingSettings() {
-  let tracking_settings = document.getElementById("tracking-settings");
-  if (tracking_settings != null) {
-    tracking_settings.style.display = "block";
-  }
 }
