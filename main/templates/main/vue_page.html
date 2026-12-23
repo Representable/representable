@@ -15,5 +15,5 @@
 {% block script %}
 {{ vue_page|json_script:"vue-page" }}
 {% for script in classic_scripts %}<script src="{% static script %}"></script>
-{% endfor %}<script type="module" src="{% static 'main/dist/app.js' %}"></script>
+{% endfor %}{# Not the static tag: built chunks import this file by its plain name, and a hashed copy would run twice. #}<script type="module" src="{% get_static_prefix %}main/dist/app.js"></script>
 {% endblock %}

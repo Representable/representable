@@ -69,7 +69,8 @@
     <!-- Optional JavaScript -->
     <script type="text/javascript" src="{% static 'main/js/mixpanel.js' %}"></script>
     {% site_chrome as chrome %}{{ chrome|json_script:"site-data" }}
-    <script type="module" src="{% static 'main/dist/site.js' %}"></script>
+    {# Not the static tag: built chunks import this file by its plain name, and a hashed copy would run twice. #}
+    <script type="module" src="{% get_static_prefix %}main/dist/site.js"></script>
     <script type="text/javascript">
     checkUserConsent();
     </script>
