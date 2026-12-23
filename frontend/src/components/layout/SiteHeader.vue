@@ -3,6 +3,7 @@
 import { ref } from "vue";
 import { VBtn } from "vuetify/components/VBtn";
 import { VDivider } from "vuetify/components/VDivider";
+import { VSpacer } from "vuetify/components/VGrid";
 import { VList, VListGroup, VListItem } from "vuetify/components/VList";
 import { VMenu } from "vuetify/components/VMenu";
 import { VSheet } from "vuetify/components/VSheet";
@@ -34,13 +35,14 @@ function setLanguage(code) {
 
 <template>
   <AppShell class="site-shell">
-    <header class="site-header d-flex align-center justify-space-between px-4">
+    <header class="site-header d-flex align-center px-4">
       <a :href="site.home_url" class="d-flex align-center ga-2">
         <img class="navbar-logo" :src="site.logo_url" alt="representable logo" />
         <img :src="site.wordmark_url" alt="representable" />
       </a>
 
-      <nav class="d-none d-lg-flex align-center ga-1">
+      <!-- pages sit beside the logo; language, account and the main action at the far end -->
+      <nav class="d-none d-lg-flex align-center ga-1 flex-grow-1 ml-6">
         <template v-for="item in site.nav" :key="item.title">
           <VMenu v-if="item.children">
             <template #activator="{ props: activator }">
@@ -52,6 +54,26 @@ function setLanguage(code) {
           </VMenu>
           <VBtn v-else variant="text" v-bind="linkProps(item)">{{ item.title }}</VBtn>
         </template>
+
+        <VSpacer />
+
+        <VMenu>
+          <template #activator="{ props: activator }">
+            <VBtn v-bind="activator" variant="text" append-icon="fas fa-angle-down">{{ site.language }}</VBtn>
+          </template>
+          <VList>
+            <VListItem v-for="language in site.languages" :key="language.code" :title="language.title" @click="setLanguage(language.code)" />
+          </VList>
+        </VMenu>
+
+        <VMenu v-if="site.account">
+          <template #activator="{ props: activator }">
+            <VBtn v-bind="activator" variant="text" append-icon="fas fa-angle-down">{{ site.account.title }}</VBtn>
+          </template>
+          <VList>
+            <VListItem v-for="child in site.account.children" :key="child.url" v-bind="linkProps(child)" :title="child.title" />
+          </VList>
+        </VMenu>
 
         <VBtn
           v-for="action in site.actions"
@@ -65,19 +87,10 @@ function setLanguage(code) {
         >
           {{ action.title }}
         </VBtn>
-
-        <VMenu>
-          <template #activator="{ props: activator }">
-            <VBtn v-bind="activator" variant="text" append-icon="fas fa-angle-down">{{ site.language }}</VBtn>
-          </template>
-          <VList>
-            <VListItem v-for="language in site.languages" :key="language.code" :title="language.title" @click="setLanguage(language.code)" />
-          </VList>
-        </VMenu>
       </nav>
 
       <VBtn
-        class="d-lg-none"
+        class="d-lg-none ml-auto"
         variant="text"
         icon="fas fa-bars"
         aria-label="Toggle navigation"
@@ -88,7 +101,9 @@ function setLanguage(code) {
 
     <VSheet v-if="isMenuOpen" class="d-lg-none" border="b">
       <VList>
-        <template v-for="item in site.nav" :key="item.title">
+        <VListItem v-for="action in site.actions" :key="action.title" :href="action.url" :title="action.title" base-color="brand" @click="track(action)" />
+        <VDivider class="my-2" />
+        <template v-for="item in [...site.nav, ...(site.account ? [site.account] : [])]" :key="item.title">
           <VListGroup v-if="item.children" :value="item.title">
             <template #activator="{ props: activator }">
               <VListItem v-bind="activator" :title="item.title" />
@@ -97,7 +112,6 @@ function setLanguage(code) {
           </VListGroup>
           <VListItem v-else v-bind="linkProps(item)" :title="item.title" />
         </template>
-        <VListItem v-for="action in site.actions" :key="action.title" :href="action.url" :title="action.title" base-color="brand" @click="track(action)" />
         <VDivider class="my-2" />
         <VListItem v-for="language in site.languages" :key="language.code" :title="language.title" @click="setLanguage(language.code)" />
       </VList>

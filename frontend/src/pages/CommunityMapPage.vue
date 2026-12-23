@@ -11,6 +11,7 @@ import {
   createMapboxStyledMap,
   findFirstLabelLayerId,
   LIGHT_BASEMAP_URL,
+  maplibregl,
 } from "../map/create_map.js";
 import { useReferenceLayers } from "../map/use_reference_layers.js";
 import { VBtn } from "vuetify/components/VBtn";
@@ -46,8 +47,10 @@ const referenceLayers = useReferenceLayers(() => map, {
 
 const searchText = ref("");
 const selectedEntryIds = reactive(new Set());
-const isSearchingWhileMoving = ref(false);
-const entryIdsInView = ref(new Set());
+// the list follows the map view unless this is switched off
+const isSearchingWhileMoving = ref(true);
+// null until the map has a view to filter by
+const entryIdsInView = ref(null);
 const communityBeingReported = ref(null);
 const isReferenceReady = ref(false);
 const openSections = ref(["communities"]);
@@ -67,7 +70,7 @@ const listedCommunities = computed(() =>
   communities.filter(
     (community) =>
       searchableTextByEntryId.get(community.entry_id).includes(searchText.value.toLowerCase()) &&
-      (!isSearchingWhileMoving.value || entryIdsInView.value.has(community.entry_id))
+      (!isSearchingWhileMoving.value || !entryIdsInView.value || entryIdsInView.value.has(community.entry_id))
   )
 );
 
@@ -155,18 +158,64 @@ function showAllCommunities() {
   showOnlySelectedCommunities();
 }
 
+const boundsByEntryId = new Map(
+  communities.filter((community) => community.geometry).map((community) => [community.entry_id, boundsOfGeometry(community.geometry)])
+);
+
+/** Goes by each community's bounding box, so unticked communities stay listed. */
 function refreshEntryIdsInView() {
-  entryIdsInView.value = new Set(map.queryRenderedFeatures().map((feature) => feature.properties.entry_id));
+  const view = map.getBounds();
+  const isInView = (bounds) =>
+    bounds.getWest() <= view.getEast() &&
+    bounds.getEast() >= view.getWest() &&
+    bounds.getSouth() <= view.getNorth() &&
+    bounds.getNorth() >= view.getSouth();
+  entryIdsInView.value = new Set([...boundsByEntryId].filter(([, bounds]) => isInView(bounds)).map(([entryId]) => entryId));
+}
+
+// matches of the search that have a shape, so could be brought into view
+const mappedMatches = computed(() =>
+  communities.filter(
+    (community) =>
+      boundsByEntryId.has(community.entry_id) &&
+      searchableTextByEntryId.get(community.entry_id).includes(searchText.value.toLowerCase())
+  )
+);
+
+function zoomToAll() {
+  const bounds = new maplibregl.LngLatBounds();
+  for (const community of mappedMatches.value) bounds.extend(boundsByEntryId.get(community.entry_id));
+  map.fitBounds(bounds, { padding: 60, maxZoom: 14 });
 }
 
 function toggleSearchWhileMoving() {
   isSearchingWhileMoving.value = !isSearchingWhileMoving.value;
-  if (isSearchingWhileMoving.value) {
-    refreshEntryIdsInView();
-    map.on("moveend", refreshEntryIdsInView);
-  } else {
-    map.off("moveend", refreshEntryIdsInView);
-  }
+}
+
+/** Outlines every community under the pointer and names them beside it. */
+function showCommunitiesOnHover() {
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, anchor: "bottom", offset: 12 });
+  let shownKey = "";
+  const show = (found, lngLat) => {
+    const key = found.map((community) => community.entry_id).join();
+    if (key !== shownKey) {
+      shownKey = key;
+      map.getSource(HIGHLIGHT_SOURCE_ID).setData(featureCollectionOf(found));
+      const names = document.createElement("div");
+      for (const community of found) {
+        names.appendChild(document.createElement("div")).textContent = community.name;
+      }
+      popup.setDOMContent(names);
+    }
+    if (found.length) popup.setLngLat(lngLat).addTo(map);
+    else popup.remove();
+  };
+  map.on("mousemove", (event) => {
+    const layers = [ALL_COMMUNITIES_LAYER_ID, "selected-communities-fill"];
+    const ids = new Set(map.queryRenderedFeatures(event.point, { layers }).map((feature) => feature.properties.entry_id));
+    show(communities.filter((community) => ids.has(community.entry_id)), event.lngLat);
+  });
+  map.on("mouseout", () => show([]));
 }
 
 /** The state map's export is a POST because it sends the list of selected communities. */
@@ -209,6 +258,9 @@ onMounted(() => {
   map.on("load", () => {
     referenceLayers.addToMap();
     addCommunityLayers();
+    showCommunitiesOnHover();
+    map.on("moveend", refreshEntryIdsInView);
+    refreshEntryIdsInView();
     isReferenceReady.value = true;
     const { center_longitude: longitude, center_latitude: latitude } = props.pageData;
     if (longitude !== null) {
@@ -301,6 +353,10 @@ onUnmounted(() => map.remove());
                 <span @click.stop>
                   <VCheckboxBtn :model-value="selectedEntryIds.has(community.entry_id)" color="brand" :aria-label="t('only_show')" @update:model-value="toggleSelected(community.entry_id, $event)" />
                 </span>
+              </div>
+              <div v-if="!listedCommunities.length && mappedMatches.length" class="text-center py-4" role="status">
+                <p class="text-medium-emphasis mb-3">{{ t("no_communities_in_view") }}</p>
+                <VBtn variant="outlined" color="brand" rounded="pill" @click="zoomToAll">{{ t("zoom_to_all") }}</VBtn>
               </div>
               <div class="text-right">
                 <VBtn variant="text" color="brand" @click="showAllCommunities">{{ t("show_all") }}</VBtn>

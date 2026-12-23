@@ -1,6 +1,7 @@
 <script setup>
 import { useI18n } from "vue-i18n";
 import { VExpansionPanel, VExpansionPanels } from "vuetify/components/VExpansionPanel";
+import { VSelect } from "vuetify/components/VSelect";
 import { VTextField } from "vuetify/components/VTextField";
 
 defineProps({
@@ -10,10 +11,12 @@ defineProps({
 });
 
 const { t } = useI18n();
+// "statesDatabase" is a global from states.js
+const stateOptions = Object.entries(statesDatabase).map(([value, title]) => ({ value, title }));
 const addressFields = [
   { name: "street", label: "entry.street", autocomplete: "street-address", maxlength: 500 },
   { name: "city", label: "entry.city", autocomplete: "address-level2", maxlength: 100 },
-  { name: "state", label: "entry.address_state", autocomplete: "address-level1", maxlength: 100 },
+  { name: "state", label: "entry.address_state", options: stateOptions },
   { name: "zipcode", label: "entry.zipcode", autocomplete: "postal-code", maxlength: 12 },
 ];
 </script>
@@ -30,10 +33,12 @@ const addressFields = [
       :error-messages="errors.user_name"
     />
     <p v-if="errors.address" class="text-error mb-2" role="alert">{{ errors.address }}</p>
-    <VTextField
+    <component
+      :is="field.options ? VSelect : VTextField"
       v-for="field in addressFields"
       :key="field.name"
       v-model="answers.address[field.name]"
+      :items="field.options"
       :label="isAddressRequired ? `${t(field.label)} *` : t(field.label)"
       :autocomplete="field.autocomplete"
       :maxlength="field.maxlength"

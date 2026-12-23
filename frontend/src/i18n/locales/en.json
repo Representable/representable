@@ -27,6 +27,8 @@
   "only_show": "Only Show",
   "show_all": "Show All",
   "search_while_moving": "Search while moving the map",
+  "no_communities_in_view": "No communities in this view.",
+  "zoom_to_all": "Zoom to all",
   "hidden": "Hidden",
   "private": "Private",
   "report": "REPORT",

@@ -25,7 +25,8 @@ const mapStep = ref(null);
 const errors = ref({});
 const answers = reactive({
   user_name: "",
-  address: { street: "", city: "", state: "", zipcode: "" },
+  // most people live in the state they are mapping, so it starts chosen
+  address: { street: "", city: "", state: props.pageData.state.abbreviation.toUpperCase(), zipcode: "" },
   comm_activities: "",
   cultural_interests: "",
   economic_interests: "",

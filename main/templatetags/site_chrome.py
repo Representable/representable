@@ -58,17 +58,17 @@ def site_chrome(context):
     )
     nav.append(page(_("About"), "main:about"))
     nav.append(link(_("Blog"), "https://medium.com/representable", external=True))
+    # kept apart from nav: the navbar puts it with the other account controls
+    account = None
     if signed_in:
-        nav.append(
-            {
-                "title": _("My Account"),
-                "children": [
-                    page(_("Account Settings"), "main:dashboard"),
-                    page(_("My communities"), "main:review"),
-                    page(_("Logout"), "account_logout"),
-                ],
-            }
-        )
+        account = {
+            "title": _("My Account"),
+            "children": [
+                page(_("My communities"), "main:review"),
+                page(_("Account Settings"), "main:dashboard"),
+                page(_("Logout"), "account_logout"),
+            ],
+        }
 
     if signed_in:
         add_url = (
@@ -108,6 +108,7 @@ def site_chrome(context):
         "logo_url": static("img/logo-gradient.svg"),
         "wordmark_url": static("img/representable-text.svg"),
         "nav": nav,
+        "account": account,
         "actions": actions,
         "language": next(
             (short for code, short, _name in SITE_LANGUAGES if code == language), "EN"
